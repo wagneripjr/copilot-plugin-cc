@@ -1,0 +1,225 @@
+#status: Draft
+[
+  {
+    "term": "review"
+  },
+  {
+    "term": "workspace"
+  },
+  {
+    "term": "clean-workspace"
+  },
+  {
+    "term": "uncommitted-changes"
+  },
+  {
+    "term": "base-ref"
+  },
+  {
+    "term": "named-files"
+  },
+  {
+    "term": "target"
+  },
+  {
+    "term": "engine"
+  },
+  {
+    "term": "stand-in-engine"
+  },
+  {
+    "term": "final-answer"
+  },
+  {
+    "term": "findings"
+  },
+  {
+    "term": "job"
+  },
+  {
+    "term": "job-id"
+  },
+  {
+    "term": "job-state"
+  },
+  {
+    "term": "status"
+  },
+  {
+    "term": "result"
+  },
+  {
+    "term": "background-review"
+  },
+  {
+    "term": "foreground-review"
+  },
+  {
+    "term": "finished-review"
+  },
+  {
+    "term": "follow-up"
+  },
+  {
+    "term": "copilot-session"
+  },
+  {
+    "term": "credit-cap"
+  },
+  {
+    "term": "model"
+  },
+  {
+    "term": "effort"
+  },
+  {
+    "term": "fusion"
+  },
+  {
+    "term": "router"
+  },
+  {
+    "term": "tier"
+  },
+  {
+    "term": "fusion-tier"
+  },
+  {
+    "term": "credits"
+  },
+  {
+    "term": "tokens"
+  },
+  {
+    "term": "session-record"
+  },
+  {
+    "term": "record-location"
+  },
+  {
+    "term": "routing-event"
+  },
+  {
+    "term": "usage-file"
+  },
+  {
+    "term": "unreported"
+  },
+  {
+    "term": "running-totals"
+  },
+  {
+    "term": "further-directory"
+  },
+  {
+    "term": "sibling-repository"
+  },
+  {
+    "term": "plain-sibling-directory"
+  },
+  {
+    "term": "real-path"
+  },
+  {
+    "term": "link"
+  },
+  {
+    "term": "workspace-fingerprint"
+  },
+  {
+    "term": "committed-file"
+  },
+  {
+    "term": "untracked-file"
+  },
+  {
+    "term": "ignored-file"
+  },
+  {
+    "term": "second-branch"
+  },
+  {
+    "term": "staged-change"
+  },
+  {
+    "term": "stash"
+  },
+  {
+    "term": "commit"
+  },
+  {
+    "term": "reading-tools"
+  },
+  {
+    "term": "engine-environment"
+  },
+  {
+    "term": "runtime-list"
+  },
+  {
+    "term": "calling-session"
+  },
+  {
+    "term": "later-session"
+  },
+  {
+    "term": "cancel"
+  },
+  {
+    "term": "bound"
+  },
+  {
+    "term": "harness-cap"
+  },
+  {
+    "term": "still-running-line"
+  },
+  {
+    "term": "forwarding-subagent"
+  },
+  {
+    "term": "subagent-description"
+  },
+  {
+    "term": "subagent-reply"
+  },
+  {
+    "term": "runtime-output"
+  },
+  {
+    "term": "setup"
+  },
+  {
+    "term": "sign-in-state"
+  },
+  {
+    "term": "setting"
+  },
+  {
+    "term": "engine-refusal"
+  },
+  {
+    "term": "plugin-manifest"
+  },
+  {
+    "term": "plugin-version"
+  },
+  {
+    "term": "runtime"
+  },
+  {
+    "term": "runtime-rule"
+  },
+  {
+    "term": "node-module"
+  },
+  {
+    "term": "shell"
+  },
+  {
+    "term": "shell-script"
+  },
+  {
+    "term": "agentic-sdlc"
+  }
+]
