@@ -73,12 +73,17 @@ Four facts shape the review leg:
 6. **Model and effort pass through, and the tier is never touched.** `--model` carries the caller's
    model, or `fusion` when the caller names none. `--reasoning-effort` is passed only when the
    caller names one. The runtime never passes `--auto-tier` and never runs a `copilot config` write.
-   Setup reads the tier with `copilot config fusionTier`.
+   Setup reads the tier with `copilot config fusionTier`. It reads the sign-in from a prompt run
+   that names a model no engine offers: a signed-in engine ends it with a session error naming the
+   model, a signed-out one with `No authentication information found`, and neither calls a model.
+   Setup never reads the sign-in from the Copilot home's `config.json`, which can name no user
+   while the engine is signed in.
 7. **Every run is capped.** Every engine argv, a resumed one included, carries `--max-ai-credits`
    with the caller's value, or 300 when the caller states none.
 8. **The engine's environment is an allowlist.** The runtime builds it from `PATH`, `HOME`, `USER`,
    `LOGNAME`, `SHELL`, `TMPDIR`, `LANG`, `LC_*` and, when set, `COPILOT_HOME`. No token variable
-   is passed. The engine signs in with its own stored credentials.
+   is passed. The engine signs in with the credentials it finds itself, in its own store or, as a
+   run with an empty Copilot home showed, elsewhere under `HOME`.
 9. **Every reported value comes from the engine.** The session id comes from the result event. The
    record location is the session's folder under the Copilot home, whose first event's working
    directory the runtime checks against the job's. The model and tier come from the routing event,
@@ -118,8 +123,11 @@ Four facts shape the review leg:
 - **NEG-002**: An operator who signs in to Copilot only through a token variable cannot run the
   plugin until the engine stores a sign-in of its own.
 - **NEG-003**: The cap is soft. One model call can pass it.
-- **NEG-004**: User-level hooks still run, since they are the operator's. A hook that writes the
-  workspace fails the review through decision 4 instead of being prevented.
+- **NEG-004**: The operator's own user-level instructions and hooks reach every review, and a
+  review does not switch them off. A `sessionStart` hook receives the whole prompt, git context
+  included. An instruction can send the model after a file outside the workspace, which the
+  engine's path check refuses, and a hook that writes the workspace fails the review through
+  decision 4 instead of being prevented.
 - **NEG-005**: Fingerprinting ignored files costs time in a large tree, and each named directory
   adds its own.
 - **NEG-006**: The engine's `--add-dir` also loads the directory's `.github/skills` and
@@ -130,6 +138,8 @@ Four facts shape the review leg:
 - **NEG-008**: Known ceiling. The git context travels in the prompt argument, so a target whose
   collected context passes the operating system's argument limit cannot start the engine, and its
   review ends failed. This is accepted: nothing refuses such a target earlier and no suite holds it.
+- **NEG-009**: Setup's sign-in read starts an engine session, which the engine records in the
+  Copilot home, though it calls no model and spends nothing.
 
 ## Alternatives Considered
 
