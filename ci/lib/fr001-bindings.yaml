@@ -169,7 +169,16 @@
     "term": "bound"
   },
   {
+    "term": "stated-bound"
+  },
+  {
+    "term": "default-bound"
+  },
+  {
     "term": "harness-cap"
+  },
+  {
+    "term": "hand-back"
   },
   {
     "term": "still-running-line"
@@ -179,6 +188,18 @@
   },
   {
     "term": "subagent-description"
+  },
+  {
+    "term": "subagent-definition"
+  },
+  {
+    "term": "subagent-tools"
+  },
+  {
+    "term": "status-read"
+  },
+  {
+    "term": "result-read"
   },
   {
     "term": "subagent-reply"
@@ -206,6 +227,9 @@
   },
   {
     "term": "runtime"
+  },
+  {
+    "term": "runtime-help"
   },
   {
     "term": "runtime-rule"

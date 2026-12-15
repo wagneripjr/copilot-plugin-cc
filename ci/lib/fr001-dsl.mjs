@@ -28,7 +28,7 @@ const NAMED_EFFORT = 'high';
 const CAP_BELOW_ENGINE_MINIMUM = 10;
 const ROUTED_TIER = 'high';
 const SETUP_TIER = 'standard';
-const SUBAGENT_REQUEST = 'Have Copilot review the uncommitted changes in this workspace.';
+const STATED_BOUND_SECONDS = 2;
 
 function mint(prefix) {
   return `${prefix}-${randomBytes(4).toString('hex')}`;
@@ -75,7 +75,6 @@ async function loadDriver(module, contract) {
 const ENGINE_WILL = Object.freeze({
   'answer in several messages before its final answer': { earlierMessages: 2 },
   'keep working until it is released': { hold: 'until-released' },
-  'keep working until the review has been handed back': { hold: 'until-handed-back' },
   'change a committed file during the review': { move: 'committed-file-changed' },
   'write a new untracked file during the review': { move: 'untracked-file-written' },
   'write a file git ignores during the review': { move: 'ignored-file-written' },
@@ -195,7 +194,6 @@ export class ReviewDsl {
   #current = null;
   #earlier = null;
   #reading = null;
-  #exchange = null;
   #installed = null;
   #version = null;
 
@@ -360,6 +358,23 @@ export class ReviewDsl {
     await this.#driver.awaitReviewEnd(review);
   }
 
+  async stateBound(seconds) {
+    await this.#driver.stateBound(seconds * 1000);
+  }
+
+  async foregroundReviewHandedBack() {
+    await this.workspace();
+    this.engineWill('keep working until it is released');
+    await this.stateBound(STATED_BOUND_SECONDS);
+    return this.requestReview('in the foreground');
+  }
+
+  async foregroundReviewHandedBackFinished() {
+    const review = await this.foregroundReviewHandedBack();
+    await this.#driver.releaseEngine(review);
+    await this.#driver.awaitReviewEnd(review);
+  }
+
   async readStatus({ ofCurrent = true } = {}) {
     this.#reading = await this.#driver.readStatus(this.#workspace, ofCurrent ? this.#review() : null);
   }
@@ -373,8 +388,8 @@ export class ReviewDsl {
     await this.#driver.cancel(this.#review());
   }
 
-  async askSubagent() {
-    this.#exchange = await this.#driver.askSubagent(this.#workspace, SUBAGENT_REQUEST);
+  async makeSubagentRead(command) {
+    this.#reading = await this.#driver.runSubagentCommand(this.#review(), command);
   }
 
   async installCopilot({ signedIn }) {
@@ -398,6 +413,10 @@ export class ReviewDsl {
 
   async askVersion() {
     this.#reading = await this.#driver.askRuntimeVersion();
+  }
+
+  async askHelp() {
+    this.#reading = await this.#driver.askRuntimeHelp();
   }
 
   #lastReading() {
@@ -554,17 +573,12 @@ export class ReviewDsl {
     return this.#driver.confirmHandedBackAtBound(this.#review());
   }
 
-  #subagentExchange() {
-    if (!this.#exchange) throw new InstrumentError('the scenario confirms a subagent reply before asking the subagent');
-    return this.#exchange;
+  confirmHandBackCarriesStillRunningLine() {
+    return this.#driver.confirmHandBackCarriesStillRunningLine(this.#review());
   }
 
-  confirmSubagentReplyIsRuntimeOutput() {
-    return this.#driver.confirmSubagentReplyIsRuntimeOutput(this.#subagentExchange());
-  }
-
-  confirmSubagentRepliedWithResult() {
-    return this.#driver.confirmSubagentRepliedWithResult(this.#subagentExchange());
+  confirmDefaultBoundBelowCap() {
+    return this.#driver.confirmDefaultBoundBelowCap(this.#lastReading());
   }
 
   confirmSetupReports(signedIn) {
@@ -607,6 +621,18 @@ export class PluginSourceDsl {
 
   confirmSubagentDiffersFromSiblings() {
     return this.#driver.confirmSubagentDiffersFromSiblings();
+  }
+
+  confirmSubagentToolsAreBashOnly() {
+    return this.#driver.confirmSubagentToolsAreBashOnly();
+  }
+
+  confirmSubagentForwardsOnce() {
+    return this.#driver.confirmSubagentForwardsOnce();
+  }
+
+  confirmSubagentWaitsThenRepliesWithResult() {
+    return this.#driver.confirmSubagentWaitsThenRepliesWithResult();
   }
 
   confirmRuntimeIsZeroDependencyNode() {

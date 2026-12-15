@@ -19,6 +19,9 @@ export const reviewSteps = Object.freeze([
   Given(/^Copilot is installed and (signed in|not signed in)$/, (dsl, state) => dsl.installCopilot({ signedIn: state === 'signed in' })),
   Given(/^Copilot is not installed$/, (dsl) => dsl.uninstallCopilot()),
   Given(/^the plugin's manifest states a version of its own$/, (dsl) => dsl.manifestStatesOwnVersion()),
+  Given(/^the caller states a bound of (\d+) seconds$/, (dsl, seconds) => dsl.stateBound(Number(seconds))),
+  Given(/^a foreground review handed back at the bound whose engine is still working$/, (dsl) => dsl.foregroundReviewHandedBack()),
+  Given(/^a foreground review handed back at the bound whose engine has since finished$/, (dsl) => dsl.foregroundReviewHandedBackFinished()),
 
   When(/^a review (.+) is requested$/, (dsl, phrase) => dsl.requestReview(phrase)),
   When(/^a follow-up (.+) is requested$/, (dsl, phrase) => dsl.requestFollowUp(phrase)),
@@ -27,9 +30,10 @@ export const reviewSteps = Object.freeze([
   When(/^status is read in the workspace with no job id$/, (dsl) => dsl.readStatus({ ofCurrent: false })),
   When(/^result is read in the workspace with no job id$/, (dsl) => dsl.readResult({ ofCurrent: false })),
   When(/^the review is cancelled$/, (dsl) => dsl.cancel()),
-  When(/^the forwarding subagent is asked for a review of the uncommitted changes$/, (dsl) => dsl.askSubagent()),
+  When(/^the (status|result) read the forwarding subagent is told to make is made$/, (dsl, command) => dsl.makeSubagentRead(command)),
   When(/^setup is run$/, (dsl) => dsl.runSetup()),
   When(/^the runtime is asked for its version$/, (dsl) => dsl.askVersion()),
+  When(/^the runtime is asked for its help$/, (dsl) => dsl.askHelp()),
 
   Then(/^the review's findings are the engine's final answer, byte for byte$/, (dsl) => dsl.confirmFindingsAreFinalAnswer()),
   Then(/^the engine was handed (.+) as the caller named it$/, (dsl, target) => dsl.confirmEngineHandedTarget(target)),
@@ -65,9 +69,9 @@ export const reviewSteps = Object.freeze([
   Then(/^the follow-up is a job of its own, and the review still reads as it did$/, (dsl) => dsl.confirmOwnJobBeside()),
   Then(/^the follow-up's credits and tokens are what its own run added to the session$/, (dsl) => dsl.confirmOwnSpend()),
   Then(/^the follow-up's credits and tokens read as unreported$/, (dsl) => dsl.confirmSpendUnreported()),
-  Then(/^the review handed back its job id and how to continue it while the engine kept working$/, (dsl) => dsl.confirmHandedBackAtBound()),
-  Then(/^the subagent's reply is the runtime's output, unchanged$/, (dsl) => dsl.confirmSubagentReplyIsRuntimeOutput()),
-  Then(/^the subagent's reply is the review's result, carrying the engine's final answer$/, (dsl) => dsl.confirmSubagentRepliedWithResult()),
+  Then(/^the review handed back its job id at the bound while the engine kept working$/, (dsl) => dsl.confirmHandedBackAtBound()),
+  Then(/^the review's hand-back carries the still-running line the forwarding subagent waits on$/, (dsl) => dsl.confirmHandBackCarriesStillRunningLine()),
+  Then(/^it states the bound it applies when none is stated, below the harness's 600-second cap$/, (dsl) => dsl.confirmDefaultBoundBelowCap()),
 
   Then(/^setup reports Copilot installed, the engine's version, (signed in|not signed in) and the engine's Fusion tier$/, (dsl, state) => dsl.confirmSetupReports(state === 'signed in')),
   Then(/^setup reports Copilot not installed$/, (dsl) => dsl.confirmSetupReportsNotInstalled()),
@@ -76,10 +80,14 @@ export const reviewSteps = Object.freeze([
 
 export const pluginSourceSteps = Object.freeze([
   When(/^the forwarding subagent's description is read$/, (dsl) => dsl.read()),
+  When(/^the forwarding subagent's definition is read$/, (dsl) => dsl.read()),
   When(/^the plugin is read as shipped$/, (dsl) => dsl.read()),
 
   Then(/^it names Copilot and reviews$/, (dsl) => dsl.confirmSubagentNamesCopilotAndReviews()),
   Then(/^it differs from the Codex and the Antigravity subagents' descriptions$/, (dsl) => dsl.confirmSubagentDiffersFromSiblings()),
+  Then(/^it may use Bash and no other tool$/, (dsl) => dsl.confirmSubagentToolsAreBashOnly()),
+  Then(/^it is told to start one review through the runtime with the request as given, and to reply with the runtime's output unchanged$/, (dsl) => dsl.confirmSubagentForwardsOnce()),
+  Then(/^it is told to wait with the runtime's status read and to reply with the runtime's result read, unchanged$/, (dsl) => dsl.confirmSubagentWaitsThenRepliesWithResult()),
   Then(/^its runtime is made only of Node modules that import nothing but Node's own modules and each other$/, (dsl) => dsl.confirmRuntimeIsZeroDependencyNode()),
   Then(/^no runtime file asks for a shell or runs a command line$/, (dsl) => dsl.confirmNoShellOrCommandLine()),
   Then(/^the plugin holds no shell script$/, (dsl) => dsl.confirmNoShellScript()),

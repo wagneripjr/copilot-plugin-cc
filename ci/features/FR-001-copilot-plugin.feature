@@ -2,9 +2,10 @@
 @FR-001
 Feature: FR-001 The Copilot plugin reports its setup and version, is told apart, and keeps the runtime rule
   Setup reports what it finds and changes nothing. The forwarding subagent is told apart from the
-  Codex and the Antigravity ones. The runtime states the plugin's version and follows hub ADR-014:
-  zero-dependency Node modules, every process started as an executable and its arguments, no shell,
-  and nothing needed from agentic-sdlc.
+  Codex and the Antigravity ones, may use Bash alone, and is told to forward a review once and to
+  return the runtime's output unchanged. The runtime states the plugin's version and follows hub
+  ADR-014: zero-dependency Node modules, every process started as an executable and its arguments,
+  no shell, and nothing needed from agentic-sdlc.
 
   Copilot is a stand-in wherever setup runs, as in the review feature: it answers as a captured
   engine would and records every way it was started. Scenarios tagged @spawn-free read the plugin
@@ -43,6 +44,26 @@ Feature: FR-001 The Copilot plugin reports its setup and version, is told apart,
       When the forwarding subagent's description is read
       Then it names Copilot and reviews
       And it differs from the Codex and the Antigravity subagents' descriptions
+
+  Rule: The forwarding subagent only forwards, and returns the runtime's output unchanged
+
+    @spawn-free
+    # sdlc-scenario: The forwarding subagent may use Bash and no other tool
+    Scenario: The forwarding subagent may use Bash and no other tool
+      When the forwarding subagent's definition is read
+      Then it may use Bash and no other tool
+
+    @spawn-free
+    # sdlc-scenario: The forwarding subagent is told to start one review with the request as given and reply with the runtime's output unchanged
+    Scenario: The forwarding subagent is told to start one review with the request as given and reply with the runtime's output unchanged
+      When the forwarding subagent's definition is read
+      Then it is told to start one review through the runtime with the request as given, and to reply with the runtime's output unchanged
+
+    @spawn-free
+    # sdlc-scenario: The forwarding subagent is told to wait out a handed-back review and reply with the result read's output unchanged
+    Scenario: The forwarding subagent is told to wait out a handed-back review and reply with the result read's output unchanged
+      When the forwarding subagent's definition is read
+      Then it is told to wait with the runtime's status read and to reply with the runtime's result read, unchanged
 
   Rule: The plugin states its version
 
