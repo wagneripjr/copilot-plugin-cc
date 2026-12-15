@@ -1,7 +1,7 @@
 ---
 id: ADR-001
 type: ADR
-status: Proposed
+status: Accepted
 title: "ADR-001: One headless copilot process per turn, with a review leg whose tools the run fixes"
 description: The plugin starts one prompt-mode copilot process per turn with no server, fixes the review leg's tools on the command line instead of trusting saved permissions, collects git context itself, opens only the directories the caller names, proves the workspace and those directories unchanged by a before-and-after fingerprint, and reads every reported value from the engine's own output.
 date: 2026-12-15
@@ -15,8 +15,9 @@ superseded_by: null
 
 ## Status
 
-**Proposed**. Drafted with FR-001 from the hub's measurement for hub R-168 and from this
-repository's reading of the `copilot` 1.0.127 help. It is accepted when FR-001 is approved.
+**Accepted**. Drafted with FR-001 from the hub's measurement for hub R-168 and from this
+repository's reading of the `copilot` 1.0.127 help, and accepted with FR-001's approval on
+2026-12-15.
 
 ## Context
 
