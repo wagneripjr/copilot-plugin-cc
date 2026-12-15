@@ -214,6 +214,18 @@
     "term": "sign-in-state"
   },
   {
+    "term": "sign-in-read"
+  },
+  {
+    "term": "model-call"
+  },
+  {
+    "term": "copilot-config-file"
+  },
+  {
+    "term": "copilot-home"
+  },
+  {
     "term": "setting"
   },
   {

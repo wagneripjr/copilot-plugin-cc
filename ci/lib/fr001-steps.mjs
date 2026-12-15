@@ -17,6 +17,8 @@ export const reviewSteps = Object.freeze([
   Given(/^a background review whose engine is still working$/, (dsl) => dsl.backgroundReviewStillWorking()),
   Given(/^a background review whose engine has finished$/, (dsl) => dsl.backgroundReviewFinished()),
   Given(/^Copilot is installed and (signed in|not signed in)$/, (dsl, state) => dsl.installCopilot({ signedIn: state === 'signed in' })),
+  Given(/^Copilot is installed and signed in, with no Fusion tier set$/, (dsl) => dsl.installCopilot({ signedIn: true, tier: null })),
+  Given(/^Copilot's config file names (.+)$/, (dsl, phrase) => dsl.copilotConfigNames(phrase)),
   Given(/^Copilot is not installed$/, (dsl) => dsl.uninstallCopilot()),
   Given(/^the plugin's manifest states a version of its own$/, (dsl) => dsl.manifestStatesOwnVersion()),
   Given(/^the caller states a bound of (\d+) seconds$/, (dsl, seconds) => dsl.stateBound(Number(seconds))),
@@ -74,7 +76,11 @@ export const reviewSteps = Object.freeze([
   Then(/^it states the bound it applies when none is stated, below the harness's 600-second cap$/, (dsl) => dsl.confirmDefaultBoundBelowCap()),
 
   Then(/^setup reports Copilot installed, the engine's version, (signed in|not signed in) and the engine's Fusion tier$/, (dsl, state) => dsl.confirmSetupReports(state === 'signed in')),
+  Then(/^setup reports no Fusion tier$/, (dsl) => dsl.confirmSetupReportsNoTier()),
   Then(/^setup reports Copilot not installed$/, (dsl) => dsl.confirmSetupReportsNotInstalled()),
+  Then(/^setup reports Copilot (signed in|not signed in)$/, (dsl, state) => dsl.confirmSetupReportsSignIn(state === 'signed in')),
+  Then(/^setup's sign-in read called no model$/, (dsl) => dsl.confirmSignInReadCalledNoModel()),
+  Then(/^setup started the engine (.+)$/, (dsl, phrase) => dsl.confirmSetupStartedEngine(phrase)),
   Then(/^it prints the manifest's version$/, (dsl) => dsl.confirmVersionPrinted()),
 ]);
 

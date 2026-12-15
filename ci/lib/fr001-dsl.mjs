@@ -148,6 +148,19 @@ const VALUE_NAMED = Object.freeze({
 
 const COUNT_NAMED = Object.freeze({ two: 2, three: 3, four: 4 });
 
+const SIGN_IN_READ_CAPPED = /^with its sign-in read capped at (\d+) credits$/;
+
+const SETUP_STARTED_ENGINE = Object.freeze({
+  "with only operating-system variables on the runtime's list": 'on-list',
+  'with no variable the calling session set': 'omits-session',
+  "with the caller's home, search path and Copilot home": 'keeps-callers-own',
+});
+
+const CONFIG_NAMED = Object.freeze({
+  'a signed-in user': 'names-user',
+  'no user': 'names-none',
+});
+
 const LET_READ = Object.freeze({
   'a sibling repository': ['repository'],
   'a plain sibling directory': ['plain'],
@@ -166,6 +179,8 @@ export const VOCABULARY = Object.freeze({
   values: Object.keys(VALUE_NAMED),
   counts: Object.keys(COUNT_NAMED),
   letRead: Object.keys(LET_READ),
+  configNames: Object.keys(CONFIG_NAMED),
+  setupStartedEngine: [...Object.keys(SETUP_STARTED_ENGINE), SIGN_IN_READ_CAPPED.source],
 });
 
 function lookup(table, phrase, what) {
@@ -195,6 +210,7 @@ export class ReviewDsl {
   #earlier = null;
   #reading = null;
   #installed = null;
+  #setup = null;
   #version = null;
 
   constructor(driver) {
@@ -392,9 +408,13 @@ export class ReviewDsl {
     this.#reading = await this.#driver.runSubagentCommand(this.#review(), command);
   }
 
-  async installCopilot({ signedIn }) {
-    this.#installed = { version: `1.0.${randomInt(128, 999)}`, signedIn, tier: SETUP_TIER };
+  async installCopilot({ signedIn, tier = SETUP_TIER }) {
+    this.#installed = { version: `1.0.${randomInt(128, 999)}`, signedIn, tier };
     await this.#driver.installEngine(this.#installed);
+  }
+
+  async copilotConfigNames(phrase) {
+    await this.#driver.leaveEngineConfig(lookup(CONFIG_NAMED, phrase, 'config file'));
   }
 
   async uninstallCopilot() {
@@ -403,7 +423,8 @@ export class ReviewDsl {
   }
 
   async runSetup() {
-    this.#reading = await this.#driver.runSetup();
+    this.#setup = await this.#driver.runSetup();
+    this.#reading = this.#setup;
   }
 
   async manifestStatesOwnVersion() {
@@ -417,6 +438,11 @@ export class ReviewDsl {
 
   async askHelp() {
     this.#reading = await this.#driver.askRuntimeHelp();
+  }
+
+  #setupReading() {
+    if (!this.#setup) throw new InstrumentError('the scenario confirms setup before running it');
+    return this.#setup;
   }
 
   #lastReading() {
@@ -587,8 +613,34 @@ export class ReviewDsl {
     return this.#driver.confirmSetupReports(this.#lastReading(), this.#installed);
   }
 
+  confirmSetupReportsNoTier() {
+    if (!this.#installed) throw new InstrumentError('the scenario confirms setup before installing a stand-in engine');
+    if (this.#installed.tier !== null) throw new InstrumentError('the scenario confirms no tier on an engine it installed with one');
+    return this.#driver.confirmSetupReportsNoTier(this.#setupReading());
+  }
+
   confirmSetupReportsNotInstalled() {
     return this.#driver.confirmSetupReportsNotInstalled(this.#lastReading());
+  }
+
+  confirmSetupReportsSignIn(signedIn) {
+    if (!this.#installed) throw new InstrumentError('the scenario confirms setup before installing a stand-in engine');
+    if (this.#installed.signedIn !== signedIn) throw new InstrumentError('the scenario confirms another sign-in state than the one it installed');
+    return this.#driver.confirmSetupReportsSignIn(this.#setupReading(), signedIn);
+  }
+
+  confirmSignInReadCalledNoModel() {
+    return this.#driver.confirmSignInReadCalledNoModel(this.#setupReading());
+  }
+
+  confirmSetupStartedEngine(phrase) {
+    const reading = this.#setupReading();
+    const capped = phrase.match(SIGN_IN_READ_CAPPED);
+    if (capped) return this.#driver.confirmSignInReadCapCarried(reading, Number(capped[1]));
+    const way = lookup(SETUP_STARTED_ENGINE, phrase, 'way setup starts the engine');
+    if (way === 'on-list') return this.#driver.confirmSetupEnvironmentOnList(reading);
+    if (way === 'omits-session') return this.#driver.confirmSetupEnvironmentOmitsSession(reading);
+    return this.#driver.confirmSetupEnvironmentKeeps(reading, ENGINE_ENVIRONMENT_KEPT);
   }
 
   confirmVersionPrinted() {
