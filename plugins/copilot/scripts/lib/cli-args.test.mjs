@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseReviewArgs } from './cli-args.mjs';
 
 test('no flag names the uncommitted changes, with no model, effort or cap', () => {
-  assert.deepEqual(parseReviewArgs([]), { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null });
+  assert.deepEqual(parseReviewArgs([]), { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, background: false });
 });
 
 test('--uncommitted names the uncommitted changes explicitly', () => {
@@ -42,4 +42,12 @@ test('more than one kind of target is refused by name', () => {
   assert.throws(() => parseReviewArgs(['--base', 'main', '--file', 'a.mjs']), /one target/);
   assert.throws(() => parseReviewArgs(['--uncommitted', '--base', 'main']), /one target/);
   assert.throws(() => parseReviewArgs(['--base', 'a', '--base', 'b']), /one target/);
+});
+
+test('--background asks for the review to run in the background, beside any target', () => {
+  assert.equal(parseReviewArgs(['--background']).background, true);
+  const parsed = parseReviewArgs(['--base', 'release-1', '--background', '--model', 'gpt-x']);
+  assert.equal(parsed.background, true);
+  assert.deepEqual(parsed.target, { kind: 'base-ref', ref: 'release-1' });
+  assert.equal(parsed.model, 'gpt-x');
 });

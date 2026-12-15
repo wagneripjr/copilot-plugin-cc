@@ -1,8 +1,12 @@
 import { boundFromEnvironment } from './bound.mjs';
 import { parseReviewArgs } from './cli-args.mjs';
 import { buildEngineArgv } from './engine-argv.mjs';
-import { startEngine } from './engine-process.mjs';
 import { collectGitContext } from './git-context.mjs';
+import { createJob, readJob, storeRoot } from './job-store.mjs';
+import { startWorker, stillRunningLine } from './worker.mjs';
+
+const POLL_MS = 25;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const OPENING = {
   uncommitted: () => 'Review the uncommitted changes of this repository.',
@@ -29,15 +33,29 @@ function promptFor(request, context) {
   ].join('\n');
 }
 
-export async function runReview({ args, source, cwd, engine = startEngine, collect = collectGitContext }) {
+async function handBack({ root, jobId, background, boundMs, readJob: read, pollMs }) {
+  const deadline = Date.now() + boundMs;
+  const jobLine = `job: ${jobId}\n`;
+  for (;;) {
+    const job = read({ root, id: jobId });
+    if (job.state === 'failed') throw new Error(job.error ?? 'copilot failed');
+    if (job.state === 'succeeded') return `${jobLine}Review finished.\n`;
+    if (background && job.engineStartedAt) return jobLine;
+    if (Date.now() >= deadline) return background ? jobLine : `${jobLine}${stillRunningLine(jobId)}\n`;
+    await sleep(pollMs);
+  }
+}
+
+export async function runReview({ args, source, cwd, collect = collectGitContext, create = createJob, start = startWorker, read = readJob, pollMs = POLL_MS }) {
   const request = parseReviewArgs(args);
+  const boundMs = boundFromEnvironment(source);
+  const root = storeRoot(source);
   const context = await collect({ cwd, source, target: request.target });
   if (request.target.kind === 'uncommitted' && context.status.trim() === '') {
     throw new Error('nothing to review: the working tree has no uncommitted changes; name a base ref with --base or files with --file');
   }
   const argv = buildEngineArgv({ prompt: promptFor(request, context), ...request });
-  const run = await engine({ argv, source, cwd, timeoutMs: boundFromEnvironment(source) });
-  if (!run.started) throw new Error('copilot is not installed or not on PATH');
-  if (run.exitCode !== 0) throw new Error(run.stderr.trim() || `copilot exited ${run.exitCode}`);
-  return 'Review finished.\n';
+  const job = create({ root, workspace: cwd, request: { argv, cwd } });
+  start({ jobId: job.id, source });
+  return handBack({ root, jobId: job.id, background: request.background, boundMs, readJob: read, pollMs });
 }

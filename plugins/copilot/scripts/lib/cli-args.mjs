@@ -7,7 +7,7 @@ function valueOf(args, i) {
 }
 
 export function parseReviewArgs(args) {
-  const parsed = { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null };
+  const parsed = { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, background: false };
   let targetFlags = 0;
   const named = (target) => {
     targetFlags += 1;
@@ -20,6 +20,10 @@ export function parseReviewArgs(args) {
     const flag = args[i];
     if (flag === '--uncommitted') {
       named({ kind: 'uncommitted' });
+      continue;
+    }
+    if (flag === '--background') {
+      parsed.background = true;
       continue;
     }
     if (flag === '--base') {

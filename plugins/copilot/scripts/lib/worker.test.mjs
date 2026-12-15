@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createJob, jobDirectory, readJob } from './job-store.mjs';
+import { runWorker, startWorker, stillRunningLine } from './worker.mjs';
+
+const nodeDirectory = dirname(process.execPath);
+
+async function withJob({ engine, request = {} }, run) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'worker-')));
+  const bin = join(base, 'bin');
+  const root = join(base, 'data');
+  const workspace = join(base, 'workspace');
+  mkdirSync(bin);
+  mkdirSync(workspace);
+  if (engine !== null) {
+    writeFileSync(join(bin, 'copilot'), `#!${process.execPath}\n${engine}\n`);
+    chmodSync(join(bin, 'copilot'), 0o755);
+  }
+  const source = { PATH: `${bin}:${nodeDirectory}`, HOME: base, CLAUDE_PLUGIN_DATA: root, CLAUDE_CODE_SESSION_ID: 'session-secret' };
+  const job = createJob({ root, workspace, request: { argv: ['-p', 'x'], cwd: workspace, ...request } });
+  try {
+    await run({ job, root, source, workspace });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+test('the still-running line is the fixed text the forwarding subagent waits on', () => {
+  assert.equal(stillRunningLine('abc123'), 'still running: abc123');
+});
+
+test('an engine that exits zero ends the job succeeded, with its pid, its first line time and its stream kept', () =>
+  withJob({ engine: 'process.stdout.write("{\\"type\\":\\"session.start\\"}\\n{\\"type\\":\\"result\\"}\\n");' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'succeeded');
+    assert.equal(typeof read.enginePid, 'number');
+    assert.match(read.engineStartedAt, /^\d{4}-/);
+    assert.match(read.endedAt, /^\d{4}-/);
+    assert.equal(readFileSync(join(jobDirectory({ root, id: job.id }), 'stream.jsonl'), 'utf8'), '{"type":"session.start"}\n{"type":"result"}\n');
+  }));
+
+test('the engine is started with the argv and the working directory the request holds', () =>
+  withJob({ engine: 'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }) + "\\n");' }, async ({ job, root, source, workspace }) => {
+    await runWorker({ jobId: job.id, source });
+    const line = JSON.parse(readFileSync(join(jobDirectory({ root, id: job.id }), 'stream.jsonl'), 'utf8'));
+    assert.deepEqual(line.argv, ['-p', 'x']);
+    assert.equal(line.cwd, workspace);
+  }));
+
+test('an engine that exits non-zero ends the job failed with its own message', () =>
+  withJob({ engine: 'process.stderr.write("Error: refused\\n"); process.exitCode = 1;' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.equal(read.error, 'Error: refused');
+    assert.equal(read.engineStartedAt ?? null, null);
+  }));
+
+test('an engine that is not installed ends the job failed in plain words', () =>
+  withJob({ engine: null }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.match(read.error, /copilot is not installed/);
+  }));
+
+test('the engine gets the allowlisted environment and nothing of the calling session or the store', () =>
+  withJob({ engine: 'process.stdout.write(JSON.stringify(Object.keys(process.env).filter((name) => !name.startsWith("__CF"))) + "\\n");' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const names = JSON.parse(readFileSync(join(jobDirectory({ root, id: job.id }), 'stream.jsonl'), 'utf8'));
+    assert.ok(names.includes('PATH'));
+    assert.ok(!names.includes('CLAUDE_PLUGIN_DATA'));
+    assert.ok(!names.includes('CLAUDE_CODE_SESSION_ID'));
+  }));
+
+test('a detached worker ends the job on its own, with no caller waiting on it', () =>
+  withJob({ engine: 'process.stdout.write("{}\\n");' }, async ({ job, root, source }) => {
+    startWorker({ jobId: job.id, source });
+    const end = Date.now() + 10_000;
+    while (readJob({ root, id: job.id }).state === 'running' && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(readJob({ root, id: job.id }).state, 'succeeded');
+    assert.ok(existsSync(jobDirectory({ root, id: job.id })));
+  }));

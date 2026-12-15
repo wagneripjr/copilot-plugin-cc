@@ -1,0 +1,70 @@
+import { spawn } from 'node:child_process';
+import { appendFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildEngineEnvironment } from './engine-env.mjs';
+import { jobDirectory, readRequest, storeRoot, updateJob } from './job-store.mjs';
+
+const ENGINE = 'copilot';
+const STORE_VARIABLE = 'CLAUDE_PLUGIN_DATA';
+
+export function stillRunningLine(jobId) {
+  return `still running: ${jobId}`;
+}
+
+export function runWorker({ jobId, source }) {
+  const root = storeRoot(source);
+  const request = readRequest({ root, id: jobId });
+  const directory = jobDirectory({ root, id: jobId });
+  const streamPath = join(directory, 'stream.jsonl');
+  const update = (patch) => updateJob({ root, id: jobId, patch });
+  return new Promise((resolve) => {
+    let stderr = '';
+    let spoke = false;
+    let ended = false;
+    const finish = (patch) => {
+      if (ended) return;
+      ended = true;
+      update({ ...patch, endedAt: new Date().toISOString() });
+      resolve();
+    };
+    const child = spawn(ENGINE, request.argv, { cwd: request.cwd, env: buildEngineEnvironment(source), stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      appendFileSync(streamPath, chunk);
+      if (!spoke && chunk.includes('\n')) {
+        spoke = true;
+        update({ engineStartedAt: new Date().toISOString() });
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+    });
+    child.once('spawn', () => update({ enginePid: child.pid }));
+    child.once('error', (error) => {
+      finish({ state: 'failed', error: error.code === 'ENOENT' ? 'copilot is not installed or not on PATH' : error.message });
+    });
+    child.once('close', (exitCode, signal) => {
+      if (exitCode === 0) return finish({ state: 'succeeded', exitCode });
+      const reason = stderr.trim() || (signal ? `copilot was ended by ${signal}` : `copilot exited ${exitCode}`);
+      return finish({ state: 'failed', exitCode, error: reason });
+    });
+  });
+}
+
+export function workerEnvironment(source) {
+  return { ...buildEngineEnvironment(source), [STORE_VARIABLE]: storeRoot(source) };
+}
+
+export function startWorker({ jobId, source }) {
+  const worker = spawn(process.execPath, [fileURLToPath(import.meta.url), jobId], {
+    detached: true,
+    stdio: 'ignore',
+    env: workerEnvironment(source),
+  });
+  worker.unref();
+}
+
+const isMain = process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+if (isMain) await runWorker({ jobId: process.argv[2], source: process.env });

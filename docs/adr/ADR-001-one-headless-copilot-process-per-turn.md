@@ -142,6 +142,9 @@ Four facts shape the review leg:
   review ends failed. This is accepted: nothing refuses such a target earlier and no suite holds it.
 - **NEG-009**: Setup's sign-in read starts an engine session, which the engine records in the
   Copilot home, though it calls no model and spends nothing.
+- **NEG-010**: Known ceiling. A job whose detached worker was killed, by a crash or a reboot, reads
+  running for ever, because nothing checks that the worker's process is alive. This is accepted
+  until a scenario or an incident needs a liveness check.
 
 ## Alternatives Considered
 
