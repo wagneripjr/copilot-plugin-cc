@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readManifestVersion } from './lib/manifest.mjs';
 import { helpText } from './lib/bound.mjs';
+import { runResult, runStatus } from './lib/job-views.mjs';
 import { runReview } from './lib/review.mjs';
 import { formatSetup, runSetup } from './lib/setup.mjs';
 
@@ -13,6 +14,8 @@ const commands = {
   '--help': () => helpText(),
   '-h': () => helpText(),
   setup: async (args) => formatSetup(await runSetup({ source: process.env, cwd: process.cwd() }), { json: args.includes('--json') }),
+  status: (args) => runStatus({ args, source: process.env, cwd: process.cwd() }),
+  result: (args) => runResult({ args, source: process.env, cwd: process.cwd() }),
   review: (args) => runReview({ args, source: process.env, cwd: process.cwd() }),
 };
 
@@ -26,6 +29,7 @@ async function main(argv) {
     process.stdout.write(await handler(argv.slice(1)));
     return 0;
   } catch (error) {
+    if (error.output) process.stdout.write(error.output);
     process.stderr.write(`${error.message}\n`);
     return 1;
   }

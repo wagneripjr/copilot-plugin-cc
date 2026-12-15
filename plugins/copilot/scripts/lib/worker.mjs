@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
-import { appendFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEngineEnvironment } from './engine-env.mjs';
+import { readFinalAnswer } from './engine-stream.mjs';
 import { jobDirectory, readRequest, storeRoot, updateJob } from './job-store.mjs';
 
 const ENGINE = 'copilot';
@@ -10,6 +11,15 @@ const STORE_VARIABLE = 'CLAUDE_PLUGIN_DATA';
 
 export function stillRunningLine(jobId) {
   return `still running: ${jobId}`;
+}
+
+function readStream(path) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  }
 }
 
 export function runWorker({ jobId, source }) {
@@ -46,7 +56,10 @@ export function runWorker({ jobId, source }) {
       finish({ state: 'failed', error: error.code === 'ENOENT' ? 'copilot is not installed or not on PATH' : error.message });
     });
     child.once('close', (exitCode, signal) => {
-      if (exitCode === 0) return finish({ state: 'succeeded', exitCode });
+      if (exitCode === 0) {
+        const findings = readFinalAnswer(readStream(streamPath));
+        return finish({ state: 'succeeded', exitCode, ...(findings === null ? {} : { findings }) });
+      }
       const reason = stderr.trim() || (signal ? `copilot was ended by ${signal}` : `copilot exited ${exitCode}`);
       return finish({ state: 'failed', exitCode, error: reason });
     });

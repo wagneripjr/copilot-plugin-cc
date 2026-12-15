@@ -1,0 +1,72 @@
+import { readdirSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { readJob, storeRoot } from './job-store.mjs';
+
+const UNREPORTED = 'unreported';
+
+function parseViewArgs(args) {
+  const parsed = { id: null, json: false };
+  for (const arg of args) {
+    if (arg === '--json') parsed.json = true;
+    else if (arg.startsWith('-')) throw new Error(`unknown option ${JSON.stringify(arg)}`);
+    else if (parsed.id === null) parsed.id = arg;
+    else throw new Error('one job id at most');
+  }
+  return parsed;
+}
+
+function summaryOf(job) {
+  const summary = { id: job.id, state: job.state };
+  if (job.state === 'succeeded' && typeof job.findings === 'string') summary.findings = job.findings;
+  if (job.state === 'failed' && job.error !== undefined) summary.error = job.error;
+  summary.createdAt = job.createdAt;
+  return summary;
+}
+
+export function formatJob(job) {
+  const head = `job: ${job.id}\nstate: ${job.state}\n`;
+  if (job.state === 'succeeded') return typeof job.findings === 'string' ? `${head}${job.findings}` : `${head}findings: ${UNREPORTED}\n`;
+  if (job.state === 'failed') return `${head}error: ${job.error ?? UNREPORTED}\n`;
+  return head;
+}
+
+function jobsOf({ root, cwd }) {
+  const workspace = realpathSync(cwd);
+  let names;
+  try {
+    names = readdirSync(join(root, 'jobs'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  return names
+    .map((id) => readJob({ root, id }))
+    .filter((job) => job !== null && job.workspace === workspace)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.id.localeCompare(a.id)));
+}
+
+function jobNamed({ root, id }) {
+  const job = readJob({ root, id });
+  if (job === null) throw new Error(`no job ${id}`);
+  return job;
+}
+
+export function runStatus({ args, source, cwd }) {
+  const { id, json } = parseViewArgs(args);
+  const root = storeRoot(source);
+  if (id !== null) {
+    const job = jobNamed({ root, id });
+    return json ? `${JSON.stringify(summaryOf(job), null, 2)}\n` : formatJob(job);
+  }
+  const jobs = jobsOf({ root, cwd });
+  if (json) return `${JSON.stringify({ jobs: jobs.map(summaryOf) }, null, 2)}\n`;
+  return jobs.map((job) => `${job.id} ${job.state} ${job.createdAt}\n`).join('');
+}
+
+export function runResult({ args, source, cwd }) {
+  const { id, json } = parseViewArgs(args);
+  const root = storeRoot(source);
+  const job = id !== null ? jobNamed({ root, id }) : jobsOf({ root, cwd })[0];
+  if (!job) throw new Error('no review in this workspace yet');
+  return json ? `${JSON.stringify(summaryOf(job), null, 2)}\n` : formatJob(job);
+}

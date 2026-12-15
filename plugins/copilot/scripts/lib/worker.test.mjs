@@ -85,3 +85,25 @@ test('a detached worker ends the job on its own, with no caller waiting on it', 
     assert.equal(readJob({ root, id: job.id }).state, 'succeeded');
     assert.ok(existsSync(jobDirectory({ root, id: job.id })));
   }));
+
+test('an engine that exits zero has the final answer of its stream stored as the job findings', () =>
+  withJob({ engine: 'for (const e of [{ type: "assistant.message", data: { content: "thinking", phase: "commentary" } }, { type: "assistant.message", data: { content: "the answer\\n", phase: "final_answer" } }, { type: "result", data: {} }]) process.stdout.write(JSON.stringify(e) + "\\n");' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    assert.equal(readJob({ root, id: job.id }).findings, 'the answer\n');
+  }));
+
+test('an engine that exits zero with no assistant message leaves the job with no findings', () =>
+  withJob({ engine: 'process.stdout.write("{\\"type\\":\\"result\\"}\\n");' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'succeeded');
+    assert.equal('findings' in read, false);
+  }));
+
+test('a failed engine run stores no findings even when its stream held an answer', () =>
+  withJob({ engine: 'process.stdout.write(JSON.stringify({ type: "assistant.message", data: { content: "partial" } }) + "\\n"); process.stderr.write("boom\\n"); process.exitCode = 1;' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.equal('findings' in read, false);
+  }));

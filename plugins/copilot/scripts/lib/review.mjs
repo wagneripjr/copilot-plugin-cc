@@ -2,6 +2,7 @@ import { boundFromEnvironment } from './bound.mjs';
 import { parseReviewArgs } from './cli-args.mjs';
 import { buildEngineArgv } from './engine-argv.mjs';
 import { collectGitContext } from './git-context.mjs';
+import { formatJob } from './job-views.mjs';
 import { createJob, readJob, storeRoot } from './job-store.mjs';
 import { startWorker, stillRunningLine } from './worker.mjs';
 
@@ -33,13 +34,19 @@ function promptFor(request, context) {
   ].join('\n');
 }
 
+function failure(job) {
+  const error = new Error(job.error ?? 'copilot failed');
+  error.output = formatJob(job);
+  return error;
+}
+
 async function handBack({ root, jobId, background, boundMs, readJob: read, pollMs }) {
   const deadline = Date.now() + boundMs;
   const jobLine = `job: ${jobId}\n`;
   for (;;) {
     const job = read({ root, id: jobId });
-    if (job.state === 'failed') throw new Error(job.error ?? 'copilot failed');
-    if (job.state === 'succeeded') return `${jobLine}Review finished.\n`;
+    if (job.state === 'failed') throw failure(job);
+    if (job.state === 'succeeded') return formatJob(job);
     if (background && job.engineStartedAt) return jobLine;
     if (Date.now() >= deadline) return background ? jobLine : `${jobLine}${stillRunningLine(jobId)}\n`;
     await sleep(pollMs);

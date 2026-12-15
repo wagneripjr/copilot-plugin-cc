@@ -55,9 +55,15 @@ test('the model, effort and cap the caller names reach the engine argv as writte
   assert.equal(argv[argv.indexOf('--max-ai-credits') + 1], '10');
 });
 
-test('a foreground review that finishes says so after its job line and claims nothing the engine did not report', async () => {
-  const deps = harness({ states: [RUNNING, WORKING, SUCCEEDED] });
-  assert.equal(await run([], deps), 'job: j1\nReview finished.\n');
+test('a foreground review that finishes prints the same text as its result, the findings after the job and state lines', async () => {
+  const answer = '- finding one\n\n  kept  \n';
+  const deps = harness({ states: [RUNNING, WORKING, { ...SUCCEEDED, findings: answer }] });
+  assert.equal(await run([], deps), `job: j1\nstate: succeeded\n${answer}`);
+});
+
+test('a foreground review that finished with no final answer says its findings are unreported', async () => {
+  const deps = harness({ states: [SUCCEEDED] });
+  assert.equal(await run([], deps), 'job: j1\nstate: succeeded\nfindings: unreported\n');
 });
 
 test('a background review hands back its job id as soon as the engine has produced its first line, and does not wait for the end', async () => {
@@ -80,7 +86,7 @@ test('a background review whose engine never speaks is handed back at the bound 
 
 test('an engine that ends the job failed fails the review with its own message', async () => {
   const deps = harness({ states: [RUNNING, { id: 'j1', state: 'failed', error: 'Error: refused' }] });
-  await assert.rejects(run([], deps), /Error: refused/);
+  await assert.rejects(run([], deps), (error) => /Error: refused/.test(error.message) && error.output === 'job: j1\nstate: failed\nerror: Error: refused\n');
 });
 
 test('a background review whose engine failed before it spoke fails the review too', async () => {
