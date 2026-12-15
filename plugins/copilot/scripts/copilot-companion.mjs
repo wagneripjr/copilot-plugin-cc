@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readManifestVersion } from './lib/manifest.mjs';
 import { helpText } from './lib/bound.mjs';
+import { runCancel } from './lib/cancel.mjs';
 import { runFollowUp } from './lib/follow-up.mjs';
 import { runResult, runStatus } from './lib/job-views.mjs';
 import { runReview } from './lib/review.mjs';
@@ -18,6 +19,7 @@ const commands = {
   status: (args) => runStatus({ args, source: process.env, cwd: process.cwd() }),
   result: (args) => runResult({ args, source: process.env, cwd: process.cwd() }),
   review: (args) => runReview({ args, source: process.env, cwd: process.cwd() }),
+  cancel: (args) => runCancel({ args, source: process.env }),
   'follow-up': (args) => runFollowUp({ args, source: process.env, cwd: process.cwd() }),
 };
 

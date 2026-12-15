@@ -56,3 +56,13 @@ export function updateJob({ root, id, patch }) {
   writeAtomic(join(jobDirectory({ root, id }), 'job.json'), record);
   return record;
 }
+
+const CANCEL_MARK = 'cancel-requested.json';
+
+export function markCancelRequested({ root, id }) {
+  writeAtomic(join(jobDirectory({ root, id }), CANCEL_MARK), { requestedAt: new Date().toISOString() });
+}
+
+export function cancelRequested({ root, id }) {
+  return readJson(join(jobDirectory({ root, id }), CANCEL_MARK)) !== null;
+}

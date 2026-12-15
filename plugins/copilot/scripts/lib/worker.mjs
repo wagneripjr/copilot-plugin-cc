@@ -7,7 +7,7 @@ import { buildEngineEnvironment } from './engine-env.mjs';
 import { readEngineReport, spendSince } from './engine-report.mjs';
 import { readFinalAnswer } from './engine-stream.mjs';
 import { differences, takeFingerprint } from './fingerprint.mjs';
-import { jobDirectory, readJob, readRequest, storeRoot, updateJob } from './job-store.mjs';
+import { cancelRequested, jobDirectory, readJob, readRequest, storeRoot, updateJob } from './job-store.mjs';
 
 const ENGINE = 'copilot';
 const STORE_VARIABLE = 'CLAUDE_PLUGIN_DATA';
@@ -48,13 +48,17 @@ function earlierTotals(root, { previousJobId }) {
   return previousJobId ? readJob({ root, id: previousJobId })?.sessionTotals ?? null : null;
 }
 
-export async function runWorker({ jobId, source }) {
+export async function runWorker({ jobId, source, workerPid }) {
   const root = storeRoot(source);
   const request = readRequest({ root, id: jobId });
   const directory = jobDirectory({ root, id: jobId });
   const streamPath = join(directory, 'stream.jsonl');
   const usagePath = join(directory, 'usage.json');
   const update = (patch) => updateJob({ root, id: jobId, patch });
+  const cancelled = () => cancelRequested({ root, id: jobId });
+  const endCancelled = () => update({ state: 'cancelled', endedAt: new Date().toISOString() });
+  if (workerPid !== undefined) update({ workerPid });
+  if (cancelled()) return endCancelled();
   let before;
   try {
     before = await takePrints(request, source, 'before');
@@ -62,6 +66,7 @@ export async function runWorker({ jobId, source }) {
     update({ state: 'failed', error: error.message, endedAt: new Date().toISOString() });
     return;
   }
+  if (cancelled()) return endCancelled();
   return new Promise((resolve) => {
     let stderr = '';
     let spoke = false;
@@ -69,7 +74,7 @@ export async function runWorker({ jobId, source }) {
     const finish = (patch) => {
       if (ended) return;
       ended = true;
-      update({ ...patch, endedAt: new Date().toISOString() });
+      update({ ...(cancelled() ? { state: 'cancelled' } : patch), endedAt: new Date().toISOString() });
       resolve();
     };
     const child = spawn(ENGINE, withUsageFile(request.argv, usagePath), { cwd: request.cwd, env: buildEngineEnvironment(source), stdio: ['ignore', 'pipe', 'pipe'] });
@@ -85,7 +90,10 @@ export async function runWorker({ jobId, source }) {
     child.stderr.on('data', (chunk) => {
       stderr += chunk;
     });
-    child.once('spawn', () => update({ enginePid: child.pid }));
+    child.once('spawn', () => {
+      update({ enginePid: child.pid });
+      if (cancelled()) child.kill('SIGTERM');
+    });
     child.once('error', (error) => {
       finish({ state: 'failed', error: error.code === 'ENOENT' ? 'copilot is not installed or not on PATH' : error.message });
     });
@@ -125,4 +133,4 @@ export function startWorker({ jobId, source }) {
 }
 
 const isMain = process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-if (isMain) await runWorker({ jobId: process.argv[2], source: process.env });
+if (isMain) await runWorker({ jobId: process.argv[2], source: process.env, workerPid: process.pid });

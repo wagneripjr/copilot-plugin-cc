@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createJob, jobDirectory, readJob, readRequest, storeRoot, updateJob } from './job-store.mjs';
+import { cancelRequested, createJob, jobDirectory, markCancelRequested, readJob, readRequest, storeRoot, updateJob } from './job-store.mjs';
 
 function withDirectories(run) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'job-store-')));
@@ -69,4 +69,26 @@ test('an update merges its fields into the record and keeps the rest', () =>
 test('a job id that would leave the store is refused', () =>
   withDirectories(({ root }) => {
     assert.throws(() => readJob({ root, id: '../x' }), /job id/);
+  }));
+
+test('a job reads as not asked to cancel until a cancel is marked, and then reads asked to cancel', () =>
+  withDirectories(({ root, workspace }) => {
+    const job = createJob({ root, workspace, request: {} });
+    assert.equal(cancelRequested({ root, id: job.id }), false);
+    markCancelRequested({ root, id: job.id });
+    assert.equal(cancelRequested({ root, id: job.id }), true);
+  }));
+
+test('a cancel mark lives beside the job record, so a later update of the record cannot erase it', () =>
+  withDirectories(({ root, workspace }) => {
+    const job = createJob({ root, workspace, request: {} });
+    markCancelRequested({ root, id: job.id });
+    updateJob({ root, id: job.id, patch: { enginePid: 42 } });
+    assert.equal(cancelRequested({ root, id: job.id }), true);
+    assert.equal(readJob({ root, id: job.id }).state, 'running');
+  }));
+
+test('a job that was never created reads as not asked to cancel', () =>
+  withDirectories(({ root }) => {
+    assert.equal(cancelRequested({ root, id: 'nope' }), false);
   }));
