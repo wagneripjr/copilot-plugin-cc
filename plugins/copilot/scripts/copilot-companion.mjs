@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readManifestVersion } from './lib/manifest.mjs';
 import { helpText } from './lib/bound.mjs';
+import { runReview } from './lib/review.mjs';
 import { formatSetup, runSetup } from './lib/setup.mjs';
 
 const pluginRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -12,6 +13,7 @@ const commands = {
   '--help': () => helpText(),
   '-h': () => helpText(),
   setup: async (args) => formatSetup(await runSetup({ source: process.env, cwd: process.cwd() }), { json: args.includes('--json') }),
+  review: (args) => runReview({ args, source: process.env, cwd: process.cwd() }),
 };
 
 async function main(argv) {
