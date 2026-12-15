@@ -99,8 +99,9 @@ Four facts shape the review leg:
     process an executable plus an argv array, no shell. A thin subagent with only `Bash` forwards a
     request to the runtime and replies with its output. When a foreground run outlasts the bound,
     the subagent waits it out with bounded status calls and then reads the result once. The
-    runtime's default bound is below 120 seconds, Claude Code's default Bash timeout, so the
-    hand-back reaches the subagent whatever timeout its Bash call asks for.
+    runtime's default bound is 100 seconds, below Claude Code's default Bash timeout of 120 seconds
+    with headroom to spare, so the hand-back reaches the subagent whatever timeout its Bash call
+    asks for.
 
 ## Consequences
 
