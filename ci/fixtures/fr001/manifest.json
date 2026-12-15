@@ -1,0 +1,46 @@
+{
+  "engine": "copilot 1.0.127",
+  "workspace": "a synthetic repository, shown as /workspace/repo",
+  "sanitized": "machine paths become /workspace/repo, /home/user/.copilot or /redacted/pathN; session, event and call ids become placeholders; opaque model blobs become REDACTED-OPAQUE-N; the engine's installed-skill list becomes one example skill",
+  "captures": {
+    "fr001-fusion-max": {
+      "shows": "Fusion at tier max: the routing events and the result",
+      "stdout": "fr001-fusion-max.jsonl",
+      "usage": "fr001-fusion-max-usage.json",
+      "exit": 0
+    },
+    "fr001-router-default": {
+      "shows": "the router at its default tier, with no Fusion routing event",
+      "stdout": "fr001-router-default.jsonl",
+      "usage": "fr001-router-default-usage.json",
+      "exit": 0
+    },
+    "fr001-review-fusion-max": {
+      "shows": "a review in plan mode on Fusion at tier max",
+      "stdout": "fr001-review-fusion-max.jsonl",
+      "usage": "fr001-review-fusion-max-usage.json",
+      "exit": 0
+    },
+    "fr001-fusion-effort-refusal": {
+      "shows": "Fusion refusing a reasoning effort",
+      "stdout": "fr001-fusion-effort-refusal.jsonl",
+      "stderr": "fr001-fusion-effort-refusal.err",
+      "usage": "fr001-fusion-effort-refusal-usage.json",
+      "exit": 1
+    },
+    "fr001-pinned": {
+      "shows": "a run on a pinned model",
+      "stdout": "fr001-pinned.out",
+      "usage": "fr001-pinned-usage.json"
+    },
+    "fr001-cap-below-minimum": {
+      "shows": "--max-ai-credits 10 refused before the run: no stdout and no usage file",
+      "stderr": "fr001-cap-below-minimum.err",
+      "exit": 1
+    },
+    "fr001-config-signed-in": {
+      "shows": "$COPILOT_HOME/config.json of a signed-in engine, its comment lines kept",
+      "file": "fr001-config-signed-in.json"
+    }
+  }
+}
