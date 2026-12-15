@@ -44,7 +44,8 @@ re-run the probes ADR-001 lists before relying on them.
 ## Public repository
 
 The repository is public. No document, fixture or capture in it names a customer, a person, a
-local path, an account or a session identifier. Captured engine output has every machine path and
+local path, an account or a session identifier. The licence and the manifests are the exception:
+they name the author and this repository's URL, as the Antigravity plugin's do. Captured engine output has every machine path and
 identifier replaced before it is committed. No suite calls the live Copilot service.
 
 ## Lifecycle and docs

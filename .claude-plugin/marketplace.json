@@ -1,7 +1,7 @@
 {
   "name": "copilot-plugin-cc",
   "owner": {
-    "name": "copilot-plugin-cc"
+    "name": "Wagner Ignacio Pinto Junior"
   },
   "metadata": {
     "description": "GitHub Copilot as a delegation target for Claude Code reviews."
