@@ -15,8 +15,27 @@ function parseViewArgs(args) {
   return parsed;
 }
 
+const REPORT_NAMES = ['session', 'record', 'model', 'tier', 'credits', 'tokens'];
+const TOKEN_KINDS = ['input', 'cacheRead', 'cacheWrite', 'output'];
+
+function reportOf(job) {
+  return job.state === 'succeeded' && job.report && typeof job.report === 'object' ? job.report : null;
+}
+
+function reportLines(job) {
+  const report = reportOf(job);
+  if (report === null) return '';
+  return REPORT_NAMES.map((name) => {
+    const value = report[name];
+    if (name === 'tokens' && value && typeof value === 'object') return `tokens: ${TOKEN_KINDS.map((kind) => `${kind}=${value[kind] ?? UNREPORTED}`).join(' ')}\n`;
+    return `${name}: ${value ?? UNREPORTED}\n`;
+  }).join('');
+}
+
 function summaryOf(job) {
   const summary = { id: job.id, state: job.state };
+  const report = reportOf(job);
+  if (report !== null) for (const name of REPORT_NAMES) summary[name] = report[name] ?? UNREPORTED;
   if (job.state === 'succeeded' && typeof job.findings === 'string') summary.findings = job.findings;
   if (job.state === 'failed' && job.error !== undefined) summary.error = job.error;
   summary.createdAt = job.createdAt;
@@ -25,7 +44,10 @@ function summaryOf(job) {
 
 export function formatJob(job) {
   const head = `job: ${job.id}\nstate: ${job.state}\n`;
-  if (job.state === 'succeeded') return typeof job.findings === 'string' ? `${head}${job.findings}` : `${head}findings: ${UNREPORTED}\n`;
+  if (job.state === 'succeeded') {
+    const lines = `${head}${reportLines(job)}`;
+    return typeof job.findings === 'string' ? `${lines}${job.findings}` : `${lines}findings: ${UNREPORTED}\n`;
+  }
   if (job.state === 'failed') return `${head}error: ${job.error ?? UNREPORTED}\n`;
   return head;
 }

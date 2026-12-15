@@ -17,3 +17,7 @@ export function buildEngineArgv({ prompt, model, effort, cap }) {
   if (effort !== null) argv.push('--reasoning-effort', effort);
   return argv;
 }
+
+export function withUsageFile(argv, path) {
+  return [...argv, '--usage-output-file', path];
+}

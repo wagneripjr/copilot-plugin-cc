@@ -2,7 +2,9 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withUsageFile } from './engine-argv.mjs';
 import { buildEngineEnvironment } from './engine-env.mjs';
+import { readEngineReport } from './engine-report.mjs';
 import { readFinalAnswer } from './engine-stream.mjs';
 import { jobDirectory, readRequest, storeRoot, updateJob } from './job-store.mjs';
 
@@ -27,6 +29,7 @@ export function runWorker({ jobId, source }) {
   const request = readRequest({ root, id: jobId });
   const directory = jobDirectory({ root, id: jobId });
   const streamPath = join(directory, 'stream.jsonl');
+  const usagePath = join(directory, 'usage.json');
   const update = (patch) => updateJob({ root, id: jobId, patch });
   return new Promise((resolve) => {
     let stderr = '';
@@ -38,7 +41,7 @@ export function runWorker({ jobId, source }) {
       update({ ...patch, endedAt: new Date().toISOString() });
       resolve();
     };
-    const child = spawn(ENGINE, request.argv, { cwd: request.cwd, env: buildEngineEnvironment(source), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(ENGINE, withUsageFile(request.argv, usagePath), { cwd: request.cwd, env: buildEngineEnvironment(source), stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
@@ -57,8 +60,10 @@ export function runWorker({ jobId, source }) {
     });
     child.once('close', (exitCode, signal) => {
       if (exitCode === 0) {
-        const findings = readFinalAnswer(readStream(streamPath));
-        return finish({ state: 'succeeded', exitCode, ...(findings === null ? {} : { findings }) });
+        const streamText = readStream(streamPath);
+        const findings = readFinalAnswer(streamText);
+        const report = readEngineReport({ streamText, usagePath, workspace: request.cwd, source });
+        return finish({ state: 'succeeded', exitCode, report, ...(findings === null ? {} : { findings }) });
       }
       const reason = stderr.trim() || (signal ? `copilot was ended by ${signal}` : `copilot exited ${exitCode}`);
       return finish({ state: 'failed', exitCode, error: reason });

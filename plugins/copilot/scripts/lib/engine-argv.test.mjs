@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEngineArgv } from './engine-argv.mjs';
+import { buildEngineArgv, withUsageFile } from './engine-argv.mjs';
 
 const valuesAfter = (argv, flag) => {
   const found = [];
@@ -59,4 +59,14 @@ test('the credit cap is 300 when the caller states none, and the stated value as
 test('the argv sets no Copilot setting', () => {
   const argv = build({ model: 'm', effort: 'low', cap: '9' });
   for (const token of ['config', '--auto-tier', '--experimental', '--no-experimental']) assert.equal(argv.includes(token), false, token);
+});
+
+test('the usage file is asked for once, at the path the worker names, and the argv it extends is left alone', () => {
+  const argv = build({ model: 'm' });
+  const before = [...argv];
+  const extended = withUsageFile(argv, '/job/usage.json');
+  assert.deepEqual(valuesAfter(extended, '--usage-output-file'), ['/job/usage.json']);
+  assert.equal(count(extended, '--usage-output-file'), 1);
+  assert.deepEqual(extended.slice(0, argv.length), before);
+  assert.deepEqual(argv, before);
 });

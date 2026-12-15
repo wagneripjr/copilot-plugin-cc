@@ -110,3 +110,48 @@ test('formatJob is the one text a finished foreground review prints too', () => 
   const job = { id: 'j1', state: 'succeeded', findings: 'F', createdAt: 'x' };
   assert.equal(formatJob(job), 'job: j1\nstate: succeeded\nF');
 });
+
+const REPORT = {
+  session: 'sess-1',
+  record: '/home/x/session-state/sess-1',
+  model: 'm-1',
+  tier: 'max',
+  credits: '0.1407385',
+  tokens: { input: 9, cacheRead: 10261, cacheWrite: 5791, output: 1160 },
+};
+
+test('a finished job prints each reported value on its own line between the state and the findings', () =>
+  withStore(({ make, source, workspace }) => {
+    const job = make(workspace, { state: 'succeeded', findings: 'F\n', report: REPORT });
+    assert.equal(
+      runResult({ args: [job.id], source, cwd: workspace }),
+      `job: ${job.id}\nstate: succeeded\nsession: sess-1\nrecord: /home/x/session-state/sess-1\nmodel: m-1\ntier: max\ncredits: 0.1407385\ntokens: input=9 cacheRead=10261 cacheWrite=5791 output=1160\nF\n`,
+    );
+  }));
+
+test('a value the engine did not report prints as unreported, whole or per token kind', () =>
+  withStore(({ make, source, workspace }) => {
+    const report = { ...REPORT, session: 'unreported', tokens: { input: 4, cacheRead: 'unreported', cacheWrite: 'unreported', output: 2 } };
+    const text = runResult({ args: [make(workspace, { state: 'succeeded', findings: 'F', report }).id], source, cwd: workspace });
+    assert.match(text, /^session: unreported$/m);
+    assert.match(text, /^tokens: input=4 cacheRead=unreported cacheWrite=unreported output=2$/m);
+    const none = runResult({ args: [make(workspace, { state: 'succeeded', findings: 'F', report: { ...REPORT, tokens: 'unreported' } }).id], source, cwd: workspace });
+    assert.match(none, /^tokens: unreported$/m);
+  }));
+
+test('--json carries the same values under session, record, model, tier, credits and tokens', () =>
+  withStore(({ make, source, workspace }) => {
+    const job = make(workspace, { state: 'succeeded', findings: 'F', report: REPORT, ...at(1) });
+    const json = JSON.parse(runResult({ args: [job.id, '--json'], source, cwd: workspace }));
+    for (const [name, value] of Object.entries(REPORT)) assert.deepEqual(json[name], value, name);
+    assert.deepEqual(JSON.parse(runStatus({ args: ['--json'], source, cwd: workspace })).jobs[0].tokens, REPORT.tokens);
+  }));
+
+test('a running or failed job shows no report lines', () =>
+  withStore(({ make, source, workspace }) => {
+    const running = make(workspace, { report: REPORT });
+    assert.equal(runResult({ args: [running.id], source, cwd: workspace }), `job: ${running.id}\nstate: running\n`);
+    const failed = make(workspace, { state: 'failed', error: 'x', report: REPORT });
+    assert.equal(runResult({ args: [failed.id], source, cwd: workspace }), `job: ${failed.id}\nstate: failed\nerror: x\n`);
+    assert.equal('model' in JSON.parse(runResult({ args: [failed.id, '--json'], source, cwd: workspace })), false);
+  }));

@@ -47,7 +47,7 @@ test('the engine is started with the argv and the working directory the request 
   withJob({ engine: 'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }) + "\\n");' }, async ({ job, root, source, workspace }) => {
     await runWorker({ jobId: job.id, source });
     const line = JSON.parse(readFileSync(join(jobDirectory({ root, id: job.id }), 'stream.jsonl'), 'utf8'));
-    assert.deepEqual(line.argv, ['-p', 'x']);
+    assert.deepEqual(line.argv.slice(0, 2), ['-p', 'x']);
     assert.equal(line.cwd, workspace);
   }));
 
@@ -106,4 +106,57 @@ test('a failed engine run stores no findings even when its stream held an answer
     const read = readJob({ root, id: job.id });
     assert.equal(read.state, 'failed');
     assert.equal('findings' in read, false);
+  }));
+
+test('the engine is asked to write its usage file into the job own directory, once, after the request argv', () =>
+  withJob({ engine: 'process.stdout.write(JSON.stringify(process.argv.slice(2)) + "\\n");' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const argv = JSON.parse(readFileSync(join(jobDirectory({ root, id: job.id }), 'stream.jsonl'), 'utf8'));
+    assert.deepEqual(argv, ['-p', 'x', '--usage-output-file', join(jobDirectory({ root, id: job.id }), 'usage.json')]);
+  }));
+
+const REPORTING_ENGINE = `
+const { writeFileSync, mkdirSync } = require('node:fs');
+const { join } = require('node:path');
+const argv = process.argv.slice(2);
+const usagePath = argv[argv.indexOf('--usage-output-file') + 1];
+const session = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const folder = join(process.env.COPILOT_HOME, 'session-state', session);
+mkdirSync(folder, { recursive: true });
+writeFileSync(join(folder, 'events.jsonl'), JSON.stringify({ type: 'session.start', data: { context: { cwd: process.cwd() } } }) + '\\n');
+writeFileSync(usagePath, JSON.stringify({ totalNanoAiu: 2500000000, currentModel: 'pinned-m', tokenDetails: { input: { tokenCount: 1 }, cache_read: { tokenCount: 2 }, cache_write: { tokenCount: 3 }, output: { tokenCount: 4 } } }));
+for (const e of [{ type: 'session.start', data: {} }, { type: 'assistant.message', data: { content: 'ok', phase: 'final_answer' } }, { type: 'result', sessionId: session, exitCode: 0 }]) process.stdout.write(JSON.stringify(e) + '\\n');
+`;
+
+test('a finished run stores the report the engine own output gives: session, record, model, tier, credits and tokens', () =>
+  withJob({ engine: REPORTING_ENGINE }, async ({ job, root, source, workspace }) => {
+    const home = join(workspace, '..', 'copilot-home');
+    await runWorker({ jobId: job.id, source: { ...source, COPILOT_HOME: home } });
+    assert.deepEqual(readJob({ root, id: job.id }).report, {
+      session: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+      record: join(home, 'session-state', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'),
+      model: 'pinned-m',
+      tier: 'unreported',
+      credits: '2.5',
+      tokens: { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 },
+    });
+  }));
+
+test('a finished run whose engine reported nothing stores every value as unreported', () =>
+  withJob({ engine: 'process.stdout.write("{}\\n");' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    assert.deepEqual(readJob({ root, id: job.id }).report, {
+      session: 'unreported',
+      record: 'unreported',
+      model: 'unreported',
+      tier: 'unreported',
+      credits: 'unreported',
+      tokens: 'unreported',
+    });
+  }));
+
+test('a failed run stores no report', () =>
+  withJob({ engine: 'process.stderr.write("boom\\n"); process.exitCode = 1;' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    assert.equal('report' in readJob({ root, id: job.id }), false);
   }));
