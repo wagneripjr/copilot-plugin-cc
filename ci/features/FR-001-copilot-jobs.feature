@@ -5,8 +5,8 @@ Feature: FR-001 A Copilot review is a tracked job that can be read later, follow
   succeeded, failed or cancelled. Its status and result can be read later, from a later Claude Code
   session too. A running job can be cancelled. A follow-up resumes the review's Copilot session as
   a job of its own. A foreground review that outlasts its bound hands back its job id and keeps
-  running. That bound stays below 120 seconds, Claude Code's default Bash timeout, and the
-  forwarding subagent waits a handed-back review out with the runtime's own status and result reads.
+  running, and the forwarding subagent waits it out with the runtime's own status and result reads.
+  With no bound stated, that bound is 100 seconds, below Claude Code's 120-second Bash timeout.
 
   Copilot is a stand-in in every scenario, as in the review feature: it replays the shape of a real
   run, records how it was started and does only what a scenario tells it to. A workspace is a git
@@ -108,10 +108,10 @@ Feature: FR-001 A Copilot review is a tracked job that can be read later, follow
       When a review in the foreground is requested
       Then the review handed back its job id at the bound while the engine kept working
 
-    # sdlc-scenario: With no bound stated, the runtime's bound is below Claude Code's 120-second Bash timeout
-    Scenario: With no bound stated, the runtime's bound is below Claude Code's 120-second Bash timeout
+    # sdlc-scenario: With no bound stated, the runtime's bound is 100 seconds, below Claude Code's 120-second Bash timeout
+    Scenario: With no bound stated, the runtime's bound is 100 seconds, below Claude Code's 120-second Bash timeout
       When the runtime is asked for its help
-      Then it states the bound it applies when none is stated, below 120 seconds, Claude Code's default Bash timeout
+      Then it states 100 seconds as the bound it applies when none is stated
 
   Rule: The forwarding subagent waits a handed-back review out with the runtime's own reads
 

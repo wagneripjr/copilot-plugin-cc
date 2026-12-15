@@ -209,12 +209,12 @@ Feature: FR-001 A review delegated to Copilot returns the engine's findings and 
     Scenario: A review asks the engine to change no setting
       Given a workspace
       When a review naming no model is requested
-      Then the engine was asked to change no setting
+      Then the review asked the engine to change no setting
 
   Rule: Every engine run carries a credit cap
 
-    # sdlc-scenario: Every engine run carries the cap its caller states, or 300
-    Scenario Outline: Every engine run carries the cap its caller states, or 300
+    # sdlc-scenario: Every engine run carries the cap its caller states, or 300, except setup's sign-in read, which carries 30
+    Scenario Outline: Every engine run carries the cap its caller states, or 300, except setup's sign-in read, which carries 30
       Given a workspace whose earlier review stated a cap of 75 and finished
       When <a run> stating <a cap> is requested
       Then the engine's run carried a credit cap of <carried>

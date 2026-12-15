@@ -54,7 +54,7 @@ export const reviewSteps = Object.freeze([
   Then(/^the engine was asked for Fusion with no effort$/, (dsl) => dsl.confirmAskedForFusionWithNoEffort()),
   Then(/^the engine was asked for that model and that effort, as written$/, (dsl) => dsl.confirmAskedForNamedModelAndEffort()),
   Then(/^the review ends failed with the engine's refusal, word for word$/, (dsl) => dsl.confirmFailedWithEngineRefusal()),
-  Then(/^the engine was asked to change no setting$/, (dsl) => dsl.confirmNoSettingChangeAsked()),
+  Then(/^(the review|setup) asked the engine to change no setting$/, (dsl, asker) => (asker === 'setup' ? dsl.confirmSetupAskedNoSettingChange() : dsl.confirmReviewAskedNoSettingChange())),
   Then(/^the engine's run carried a credit cap of (\d+)$/, (dsl, credits) => dsl.confirmCapCarried(Number(credits))),
   Then(/^every variable the engine started with is an operating-system variable on the runtime's list$/, (dsl) => dsl.confirmEngineEnvironmentOnList()),
   Then(/^no variable the calling session set reached the engine$/, (dsl) => dsl.confirmEngineEnvironmentOmitsSession()),
@@ -73,7 +73,7 @@ export const reviewSteps = Object.freeze([
   Then(/^the follow-up's credits and tokens read as unreported$/, (dsl) => dsl.confirmSpendUnreported()),
   Then(/^the review handed back its job id at the bound while the engine kept working$/, (dsl) => dsl.confirmHandedBackAtBound()),
   Then(/^the review's hand-back carries the still-running line the forwarding subagent waits on$/, (dsl) => dsl.confirmHandBackCarriesStillRunningLine()),
-  Then(/^it states the bound it applies when none is stated, below 120 seconds, Claude Code's default Bash timeout$/, (dsl) => dsl.confirmDefaultBoundBelowBashTimeout()),
+  Then(/^it states 100 seconds as the bound it applies when none is stated$/, (dsl) => dsl.confirmHelpStatesDefaultBound()),
 
   Then(/^setup reports Copilot installed, the engine's version, (signed in|not signed in) and the engine's Fusion tier$/, (dsl, state) => dsl.confirmSetupReports(state === 'signed in')),
   Then(/^setup reports no Fusion tier$/, (dsl) => dsl.confirmSetupReportsNoTier()),

@@ -38,7 +38,7 @@ Feature: FR-001 The Copilot plugin reports its setup and version, is told apart,
     Scenario: Setup asks the engine to change no setting
       Given Copilot is installed and not signed in
       When setup is run
-      Then the engine was asked to change no setting
+      Then setup asked the engine to change no setting
 
     # sdlc-scenario: Setup reports Copilot missing when it is not installed
     Scenario: Setup reports Copilot missing when it is not installed

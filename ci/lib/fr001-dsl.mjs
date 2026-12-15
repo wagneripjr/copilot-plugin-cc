@@ -524,8 +524,12 @@ export class ReviewDsl {
     return this.#driver.confirmFailedWithEngineRefusal(this.#review());
   }
 
-  confirmNoSettingChangeAsked() {
-    return this.#driver.confirmNoSettingChangeAsked();
+  confirmReviewAskedNoSettingChange() {
+    return this.#driver.confirmReviewAskedNoSettingChange(this.#review());
+  }
+
+  confirmSetupAskedNoSettingChange() {
+    return this.#driver.confirmSetupAskedNoSettingChange(this.#setupReading());
   }
 
   confirmCapCarried(credits) {
@@ -603,8 +607,8 @@ export class ReviewDsl {
     return this.#driver.confirmHandBackCarriesStillRunningLine(this.#review());
   }
 
-  confirmDefaultBoundBelowBashTimeout() {
-    return this.#driver.confirmDefaultBoundBelowBashTimeout(this.#lastReading());
+  confirmHelpStatesDefaultBound() {
+    return this.#driver.confirmHelpStatesDefaultBound(this.#lastReading());
   }
 
   confirmSetupReports(signedIn) {
