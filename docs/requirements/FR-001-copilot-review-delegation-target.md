@@ -26,7 +26,8 @@ Hub R-168, and the operator's rulings it carries:
 - The Codex plugin is a model and never a base, and a route native to the engine is preferred where
   one is better.
 - Every executable is zero-dependency Node and none reaches a shell (hub ADR-014).
-- A run whose caller states no credit cap is capped at 300 credits.
+- A run whose caller states no credit cap is capped at 300 credits. Setup's sign-in read carries
+  the engine's minimum cap of 30 credits, never 300.
 
 The shape decisions are in ADR-001.
 
@@ -93,8 +94,8 @@ ADR-001 lists before relying on any of this.
    tier or any other Copilot setting.
 6. **Every run carries a credit cap, and the caller can state one.** Every engine run, a resumed one
    included, is started with a credit cap. It is the caller's value when the caller states one, and
-   300 otherwise. A cap the engine refuses reaches the caller as the engine's
-   refusal.
+   300 otherwise. Setup's sign-in read carries the engine's minimum cap of 30 credits, never 300.
+   A cap the engine refuses reaches the caller as the engine's refusal.
 7. **The engine starts with nothing of the calling session's environment.** The engine process gets
    an environment the runtime builds from a fixed list of operating-system variables. No variable
    that Claude Code or the calling session set reaches the engine or a hook it runs: not the project
@@ -104,14 +105,14 @@ ADR-001 lists before relying on any of this.
    Its status and result can be read later, from a later session included. Status with no job id
    lists the workspace's jobs newest first, and result with no job id shows the newest. A running
    job can be cancelled, which ends the engine process. A follow-up resumes a review by its Copilot
-   session id and is a job of its own. A foreground review still running when a bound below the
-   harness's 600-second tool cap passes hands back its job id and keeps running, and the forwarding
-   subagent waits it out and replies with its result. The caller can state that bound to the
-   runtime in the environment variable `COPILOT_PLUGIN_BOUND_MS`, in milliseconds; with none
-   stated, the runtime applies its own, and its `--help` names that variable with its default.
+   session id and is a job of its own. A foreground review still running when a bound below 120
+   seconds, Claude Code's default Bash timeout, passes hands back its job id and keeps running, and
+   the forwarding subagent waits it out and replies with its result. The caller can state that
+   bound to the runtime in the environment variable `COPILOT_PLUGIN_BOUND_MS`, in milliseconds; with
+   none stated, the runtime applies its own, and its `--help` names that variable with its default.
 9. **Setup reports and changes nothing.** A setup command reports whether `copilot` is installed,
-   its version, whether it is signed in, and the Fusion tier. It installs nothing, signs in to
-   nothing and changes no setting.
+   its version, whether it is signed in, and the Fusion tier. With no Fusion tier set, setup
+   reports no tier. It installs nothing, signs in to nothing and changes no setting.
 10. **The subagent is told apart from the other two.** The forwarding subagent's description is
    distinct from the Codex and the Antigravity ones: it names Copilot and reviews, so a session
    routes between the three on purpose.
@@ -160,8 +161,9 @@ identifier replaced.
   `--reasoning-effort`.
 - **Pass-through.** A named model and effort appear in the engine's argv unchanged. A replayed
   refusal ends the job failed with the engine's message verbatim.
-- **Cap.** Every recorded engine argv, a resumed one included, carries `--max-ai-credits` with the
-  caller's value when given and 300 otherwise.
+- **Cap.** Every recorded engine run, a resumed one included, carries `--max-ai-credits` with the
+  caller's value when given and 300 otherwise; setup's sign-in read carries the engine's minimum cap
+  of 30 credits, never 300.
 - **Environment.** The stand-in engine records its environment. Every name in it is on the runtime's
   list, and no variable set only in the caller's environment appears.
 - **Job lifecycle.** A background review returns a job id at once. Status reads it running, then
@@ -174,9 +176,11 @@ identifier replaced.
 - **Bounded wait.** A foreground review still running at a bound the caller states prints its job id
   and the still-running line the forwarding subagent's definition waits on, and keeps running. The
   status and result commands that definition names read that job. With no bound stated, the
-  runtime's help states a bound below the cap.
+  runtime's help states a bound below 120 seconds.
 - **Setup.** Setup reports installed, version, signed-in state and tier from a stand-in, and the
-  stand-in records no write command.
+  stand-in records no write command. The signed-in state is the stand-in's answer to a run naming a
+  model no engine offers, whatever Copilot's config file names, and that run is capped and starts
+  with nothing of the calling session's environment.
 - **Subagent description.** The description names Copilot and reviews, and differs from the Codex
   and the Antigravity subagents' descriptions.
 - **Subagent.** The forwarding subagent's definition gives it Bash and no other tool, and tells it to

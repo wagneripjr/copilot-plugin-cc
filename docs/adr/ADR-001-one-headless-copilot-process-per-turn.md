@@ -78,8 +78,9 @@ Four facts shape the review leg:
    model, a signed-out one with `No authentication information found`, and neither calls a model.
    Setup never reads the sign-in from the Copilot home's `config.json`, which can name no user
    while the engine is signed in.
-7. **Every run is capped.** Every engine argv, a resumed one included, carries `--max-ai-credits`
-   with the caller's value, or 300 when the caller states none.
+7. **Every run is capped.** Every engine run, a resumed one included, carries `--max-ai-credits`
+   with the caller's value, or 300 when the caller states none. Setup's sign-in read carries the
+   engine's minimum, 30, never 300, so a model name that someday exists bounds what it can spend.
 8. **The engine's environment is an allowlist.** The runtime builds it from `PATH`, `HOME`, `USER`,
    `LOGNAME`, `SHELL`, `TMPDIR`, `LANG`, `LC_*` and, when set, `COPILOT_HOME`. No token variable
    is passed. The engine signs in with the credentials it finds itself, in its own store or, as a
