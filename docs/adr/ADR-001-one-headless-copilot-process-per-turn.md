@@ -73,7 +73,7 @@ Four facts shape the review leg:
    caller names one. The runtime never passes `--auto-tier` and never runs a `copilot config` write.
    Setup reads the tier with `copilot config fusionTier`.
 7. **Every run is capped.** Every engine argv, a resumed one included, carries `--max-ai-credits`
-   with the caller's value or the plugin's default.
+   with the caller's value, or 300 when the caller states none.
 8. **The engine's environment is an allowlist.** The runtime builds it from `PATH`, `HOME`, `USER`,
    `LOGNAME`, `SHELL`, `TMPDIR`, `LANG`, `LC_*` and, when set, `COPILOT_HOME`. No token variable
    is passed. The engine signs in with its own stored credentials.

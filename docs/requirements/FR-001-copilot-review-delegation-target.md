@@ -25,6 +25,7 @@ Hub R-168, and the operator's rulings it carries:
 - The Codex plugin is a model and never a base, and a route native to the engine is preferred where
   one is better.
 - Every executable is zero-dependency Node and none reaches a shell (hub ADR-014).
+- A run whose caller states no credit cap is capped at 300 credits.
 
 The shape decisions are in ADR-001.
 
@@ -91,7 +92,7 @@ ADR-001 lists before relying on any of this.
    tier or any other Copilot setting.
 6. **Every run carries a credit cap, and the caller can state one.** Every engine run, a resumed one
    included, is started with a credit cap. It is the caller's value when the caller states one, and
-   the plugin's default otherwise. A cap the engine refuses reaches the caller as the engine's
+   300 otherwise. A cap the engine refuses reaches the caller as the engine's
    refusal.
 7. **The engine starts with nothing of the calling session's environment.** The engine process gets
    an environment the runtime builds from a fixed list of operating-system variables. No variable
@@ -153,7 +154,7 @@ identifier replaced.
 - **Pass-through.** A named model and effort appear in the engine's argv unchanged. A replayed
   refusal ends the job failed with the engine's message verbatim.
 - **Cap.** Every recorded engine argv, a resumed one included, carries `--max-ai-credits` with the
-  caller's value when given and the default otherwise.
+  caller's value when given and 300 otherwise.
 - **Environment.** The stand-in engine records its environment. Every name in it is on the runtime's
   list, and no variable set only in the caller's environment appears.
 - **Job lifecycle.** A background review returns a job id at once. Status reads it running, then
@@ -175,8 +176,6 @@ identifier replaced.
 
 ## Open for this repository
 
-- **The default credit cap of a run** when the caller states none. The operator rules it before
-  approval.
 - **Probes before the spec**, each a cheap run: the names of the reading tools ADR-001's review leg
   keeps visible; whether a resumed session's cap counts the session's earlier spend; whether the
   usage file of a resumed run reports that run's spend or the session's; how the engine best
