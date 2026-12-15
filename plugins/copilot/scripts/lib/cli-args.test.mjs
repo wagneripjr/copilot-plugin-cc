@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseReviewArgs } from './cli-args.mjs';
 
 test('no flag names the uncommitted changes, with no model, effort or cap', () => {
-  assert.deepEqual(parseReviewArgs([]), { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, background: false });
+  assert.deepEqual(parseReviewArgs([]), { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, directories: [], background: false });
 });
 
 test('--uncommitted names the uncommitted changes explicitly', () => {
@@ -50,4 +50,18 @@ test('--background asks for the review to run in the background, beside any targ
   assert.equal(parsed.background, true);
   assert.deepEqual(parsed.target, { kind: 'base-ref', ref: 'release-1' });
   assert.equal(parsed.model, 'gpt-x');
+});
+
+test('--add-dir may repeat and names the directories in the order given, as written', () => {
+  assert.deepEqual(parseReviewArgs(['--add-dir', '../sibling', '--add-dir', '/abs/other']).directories, ['../sibling', '/abs/other']);
+});
+
+test('--add-dir sits beside any target and does not count as one', () => {
+  const parsed = parseReviewArgs(['--base', 'release-1', '--add-dir', 'd', '--background']);
+  assert.deepEqual(parsed.target, { kind: 'base-ref', ref: 'release-1' });
+  assert.deepEqual(parsed.directories, ['d']);
+});
+
+test('--add-dir with no value is refused by name', () => {
+  assert.throws(() => parseReviewArgs(['--add-dir']), /--add-dir needs a value/);
 });

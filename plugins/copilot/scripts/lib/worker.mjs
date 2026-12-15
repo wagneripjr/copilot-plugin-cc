@@ -25,6 +25,25 @@ function readStream(path) {
   }
 }
 
+const placesOf = (request) => [request.cwd, ...(request.directories ?? [])];
+
+async function takePrints(request, source, when) {
+  const prints = [];
+  for (const directory of placesOf(request)) {
+    try {
+      prints.push(await takeFingerprint({ directory, source }));
+    } catch (error) {
+      const subject = directory === request.cwd ? 'the workspace' : `the directory ${directory}`;
+      throw new Error(`${subject} could not be read ${when} the review: ${error.message}`);
+    }
+  }
+  return prints;
+}
+
+function movedBetween(request, before, after) {
+  return placesOf(request).flatMap((directory, index) => differences(before[index], after[index]).map((change) => (index === 0 ? change : `${directory}: ${change}`)));
+}
+
 export async function runWorker({ jobId, source }) {
   const root = storeRoot(source);
   const request = readRequest({ root, id: jobId });
@@ -34,9 +53,9 @@ export async function runWorker({ jobId, source }) {
   const update = (patch) => updateJob({ root, id: jobId, patch });
   let before;
   try {
-    before = await takeFingerprint({ directory: request.cwd, source });
+    before = await takePrints(request, source, 'before');
   } catch (error) {
-    update({ state: 'failed', error: `the workspace could not be read before the review: ${error.message}`, endedAt: new Date().toISOString() });
+    update({ state: 'failed', error: error.message, endedAt: new Date().toISOString() });
     return;
   }
   return new Promise((resolve) => {
@@ -70,9 +89,9 @@ export async function runWorker({ jobId, source }) {
       if (exitCode === 0) {
         let moved;
         try {
-          moved = differences(before, await takeFingerprint({ directory: request.cwd, source }));
+          moved = movedBetween(request, before, await takePrints(request, source, 'after'));
         } catch (error) {
-          return finish({ state: 'failed', exitCode, error: `the workspace could not be read after the review: ${error.message}` });
+          return finish({ state: 'failed', exitCode, error: error.message });
         }
         if (moved.length > 0) return finish({ state: 'failed', exitCode, error: `the review changed what it must leave as it was: ${moved.join('; ')}` });
         const streamText = readStream(streamPath);

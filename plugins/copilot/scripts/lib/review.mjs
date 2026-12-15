@@ -1,5 +1,6 @@
 import { boundFromEnvironment } from './bound.mjs';
 import { parseReviewArgs } from './cli-args.mjs';
+import { resolveDirectories } from './directories.mjs';
 import { buildEngineArgv } from './engine-argv.mjs';
 import { collectGitContext } from './git-context.mjs';
 import { formatJob } from './job-views.mjs';
@@ -57,12 +58,13 @@ export async function runReview({ args, source, cwd, collect = collectGitContext
   const request = parseReviewArgs(args);
   const boundMs = boundFromEnvironment(source);
   const root = storeRoot(source);
+  const directories = resolveDirectories(request.directories, cwd);
   const context = await collect({ cwd, source, target: request.target });
   if (request.target.kind === 'uncommitted' && context.status.trim() === '') {
     throw new Error('nothing to review: the working tree has no uncommitted changes; name a base ref with --base or files with --file');
   }
-  const argv = buildEngineArgv({ prompt: promptFor(request, context), ...request });
-  const job = create({ root, workspace: cwd, request: { argv, cwd } });
+  const argv = buildEngineArgv({ prompt: promptFor(request, context), ...request, directories });
+  const job = create({ root, workspace: cwd, request: { argv, cwd, directories } });
   start({ jobId: job.id, source });
   return handBack({ root, jobId: job.id, background: request.background, boundMs, readJob: read, pollMs });
 }

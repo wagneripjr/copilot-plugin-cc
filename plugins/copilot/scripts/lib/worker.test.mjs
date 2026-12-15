@@ -20,7 +20,8 @@ async function withJob({ engine, request = {} }, run) {
     chmodSync(join(bin, 'copilot'), 0o755);
   }
   const source = { PATH: `${bin}:${nodeDirectory}`, HOME: base, CLAUDE_PLUGIN_DATA: root, CLAUDE_CODE_SESSION_ID: 'session-secret' };
-  const job = createJob({ root, workspace, request: { argv: ['-p', 'x'], cwd: workspace, ...request } });
+  const extra = typeof request === 'function' ? request(base) : request;
+  const job = createJob({ root, workspace, request: { argv: ['-p', 'x'], cwd: workspace, ...extra } });
   try {
     await run({ job, root, source, workspace });
   } finally {
@@ -185,5 +186,47 @@ test('a workspace that cannot be read before the review ends the job failed and 
     const read = readJob({ root, id: job.id });
     assert.equal(read.state, 'failed');
     assert.match(read.error, /nonexistent-review-workspace/);
+    assert.equal(read.enginePid ?? null, null);
+  }));
+
+const WRITING_INTO_DIRECTORY = 'const { join } = require("node:path"); const directory = process.argv[process.argv.indexOf("--add-dir") + 1]; require("node:fs").writeFileSync(join(directory, "engine-added.txt"), "x"); process.stdout.write("{}\\n");';
+
+function namingDirectory(base) {
+  const directory = join(base, 'sibling');
+  mkdirSync(directory);
+  writeFileSync(join(directory, 'kept.txt'), 'kept');
+  return { argv: ['-p', 'x', '--add-dir', directory], directories: [directory] };
+}
+
+test('an engine that writes a file in a directory it was let read ends the job failed, naming that directory and that file', () =>
+  withJob({ engine: WRITING_INTO_DIRECTORY, request: namingDirectory }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.match(read.error, /sibling/);
+    assert.match(read.error, /engine-added\.txt/);
+    assert.equal('report' in read, false);
+  }));
+
+test('an engine that changes a file in a directory it was let read ends the job failed, naming that file', () =>
+  withJob({ engine: 'const { join } = require("node:path"); const directory = process.argv[process.argv.indexOf("--add-dir") + 1]; require("node:fs").appendFileSync(join(directory, "kept.txt"), "more"); process.stdout.write("{}\\n");', request: namingDirectory }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.match(read.error, /kept\.txt/);
+  }));
+
+test('an engine that leaves every directory it was let read as it found them ends the job succeeded', () =>
+  withJob({ engine: 'process.stdout.write("{}\\n");', request: namingDirectory }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    assert.equal(readJob({ root, id: job.id }).state, 'succeeded');
+  }));
+
+test('a directory that cannot be read before the review ends the job failed, naming it, and never starts the engine', () =>
+  withJob({ engine: 'process.stdout.write("{}\\n");', request: (base) => ({ directories: [join(base, 'vanished-directory')] }) }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.match(read.error, /vanished-directory/);
     assert.equal(read.enginePid ?? null, null);
   }));

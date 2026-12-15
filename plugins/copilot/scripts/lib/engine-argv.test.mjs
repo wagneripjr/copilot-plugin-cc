@@ -70,3 +70,16 @@ test('the usage file is asked for once, at the path the worker names, and the ar
   assert.deepEqual(extended.slice(0, argv.length), before);
   assert.deepEqual(argv, before);
 });
+
+test('no named directory adds no --add-dir', () => {
+  assert.equal(count(build(), '--add-dir'), 0);
+  assert.equal(count(build({ directories: [] }), '--add-dir'), 0);
+});
+
+test('each named directory reaches the engine as one --add-dir with its path as given, in order', () => {
+  const argv = build({ directories: ['/real/one', '/real/two'] });
+  assert.equal(count(argv, '--add-dir'), 2);
+  const added = argv.flatMap((token, i) => (token === '--add-dir' ? [argv[i + 1]] : []));
+  assert.deepEqual(added, ['/real/one', '/real/two']);
+  assert.equal(count(argv, '--disallow-temp-dir'), 1);
+});

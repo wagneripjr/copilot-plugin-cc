@@ -7,7 +7,7 @@ function valueOf(args, i) {
 }
 
 export function parseReviewArgs(args) {
-  const parsed = { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, background: false };
+  const parsed = { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, directories: [], background: false };
   let targetFlags = 0;
   const named = (target) => {
     targetFlags += 1;
@@ -36,6 +36,11 @@ export function parseReviewArgs(args) {
     if (flag === '--file') {
       const path = valueOf(args, i);
       named({ kind: 'named-files', files: [...(parsed.target.files ?? []), path] });
+      i += 1;
+      continue;
+    }
+    if (flag === '--add-dir') {
+      parsed.directories.push(valueOf(args, i));
       i += 1;
       continue;
     }

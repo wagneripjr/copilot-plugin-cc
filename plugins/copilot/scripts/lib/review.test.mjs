@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { runReview } from './review.mjs';
 
 const CONTEXT = { status: ' M lib/sum.mjs\n', diff: 'diff --git a/lib/sum.mjs b/lib/sum.mjs\n-  a + b\n+  a - b\n' };
@@ -140,3 +143,43 @@ test('named files reach the prompt with their path and their content', async () 
   const prompt = promptOf(deps.calls.create[0]);
   for (const text of ['lib/a.mjs', 'const a = 1;', 'docs/b.md', 'bee']) assert.ok(prompt.includes(text), text);
 });
+
+async function withDirectories(runWith) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'review-directories-')));
+  try {
+    mkdirSync(join(base, 'sibling'));
+    mkdirSync(join(base, 'other'));
+    writeFileSync(join(base, 'a-file'), 'x');
+    symlinkSync(join(base, 'sibling'), join(base, 'link'));
+    await runWith(base);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+const addedIn = (argv) => argv.flatMap((token, i) => (token === '--add-dir' ? [argv[i + 1]] : []));
+
+test('each directory the caller names reaches the engine once by its real path, and the job request records the set', () =>
+  withDirectories(async (base) => {
+    const deps = harness();
+    await run(['--add-dir', join(base, 'sibling'), '--add-dir', join(base, 'link'), '--add-dir', join(base, 'other')], deps);
+    const { request } = deps.calls.create[0];
+    assert.deepEqual(addedIn(request.argv), [join(base, 'sibling'), join(base, 'other')]);
+    assert.deepEqual(request.directories, [join(base, 'sibling'), join(base, 'other')]);
+  }));
+
+test('a review naming no directory records none and gives the engine none', async () => {
+  const deps = harness();
+  await run([], deps);
+  assert.deepEqual(addedIn(deps.calls.create[0].request.argv), []);
+  assert.deepEqual(deps.calls.create[0].request.directories, []);
+});
+
+test('a named path that is missing or is a file is refused naming it, before git, a job or an engine exists', () =>
+  withDirectories(async (base) => {
+    for (const path of [join(base, 'missing'), join(base, 'a-file')]) {
+      const deps = harness();
+      await assert.rejects(run(['--add-dir', join(base, 'sibling'), '--add-dir', path], deps), (error) => error.message.includes(path));
+      assert.equal(deps.calls.create.length + deps.calls.start.length + deps.calls.collect.length, 0);
+    }
+  }));
