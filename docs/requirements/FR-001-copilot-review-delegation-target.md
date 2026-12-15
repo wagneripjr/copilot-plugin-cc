@@ -1,7 +1,7 @@
 ---
 id: FR-001
 type: Requirement
-status: Approved
+status: Done
 title: "FR-001: Copilot is a review delegation target beside Codex and Antigravity"
 description: A session hands a review to the GitHub Copilot CLI through one plugin as a tracked, resumable job that leaves the workspace untouched, reads outside it only the directories the caller names, runs under a credit cap, and reports the session, model, tier, credits and tokens the engine itself reported.
 derives-from: [hub:R-168]

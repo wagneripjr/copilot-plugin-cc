@@ -1,0 +1,1 @@
+# Roster suites that passed in an acceptance-stage result, one per line. Written by agentic-sdlc-gen.mjs --traceability as the union of this file and the suites that passed in a release-step result or a per-suite CI result; an entry is never removed while its suite is on the roster.
