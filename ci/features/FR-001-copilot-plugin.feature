@@ -3,9 +3,9 @@
 Feature: FR-001 The Copilot plugin reports its setup and version, is told apart, and keeps the runtime rule
   Setup reports what it finds and changes nothing. It learns whether Copilot is signed in from the
   engine's answer to a run that asks for a model no engine offers, which calls no model, and never
-  from Copilot's config file, which can name no user while the engine is signed in. It starts that
-  run as every engine run is started: capped, and with nothing of the calling session's
-  environment. The forwarding subagent is told apart from the Codex and the Antigravity ones, may
+  from Copilot's config file, which can name no user while the engine is signed in. It caps that
+  run at the engine's minimum of 30 credits, never 300, and starts it as every engine run is
+  started, with nothing of the calling session's environment. The forwarding subagent is told apart from the Codex and the Antigravity ones, may
   use Bash alone, and is told to forward a review once and to return the runtime's output
   unchanged. The runtime states the plugin's version and follows hub ADR-014: zero-dependency Node
   modules, every process started as an executable and its arguments, no shell, and nothing needed
@@ -76,7 +76,7 @@ Feature: FR-001 The Copilot plugin reports its setup and version, is told apart,
 
       Examples:
         | as every engine run is started                             |
-        | with its sign-in read capped at 300 credits                |
+        | with its sign-in read capped at 30 credits                 |
         | with only operating-system variables on the runtime's list |
         | with no variable the calling session set                   |
         | with the caller's home, search path and Copilot home       |

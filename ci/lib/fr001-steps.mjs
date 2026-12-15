@@ -73,7 +73,7 @@ export const reviewSteps = Object.freeze([
   Then(/^the follow-up's credits and tokens read as unreported$/, (dsl) => dsl.confirmSpendUnreported()),
   Then(/^the review handed back its job id at the bound while the engine kept working$/, (dsl) => dsl.confirmHandedBackAtBound()),
   Then(/^the review's hand-back carries the still-running line the forwarding subagent waits on$/, (dsl) => dsl.confirmHandBackCarriesStillRunningLine()),
-  Then(/^it states the bound it applies when none is stated, below the harness's 600-second cap$/, (dsl) => dsl.confirmDefaultBoundBelowCap()),
+  Then(/^it states the bound it applies when none is stated, below 120 seconds, Claude Code's default Bash timeout$/, (dsl) => dsl.confirmDefaultBoundBelowBashTimeout()),
 
   Then(/^setup reports Copilot installed, the engine's version, (signed in|not signed in) and the engine's Fusion tier$/, (dsl, state) => dsl.confirmSetupReports(state === 'signed in')),
   Then(/^setup reports no Fusion tier$/, (dsl) => dsl.confirmSetupReportsNoTier()),

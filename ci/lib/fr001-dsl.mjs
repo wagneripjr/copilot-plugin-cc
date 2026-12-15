@@ -603,8 +603,8 @@ export class ReviewDsl {
     return this.#driver.confirmHandBackCarriesStillRunningLine(this.#review());
   }
 
-  confirmDefaultBoundBelowCap() {
-    return this.#driver.confirmDefaultBoundBelowCap(this.#lastReading());
+  confirmDefaultBoundBelowBashTimeout() {
+    return this.#driver.confirmDefaultBoundBelowBashTimeout(this.#lastReading());
   }
 
   confirmSetupReports(signedIn) {

@@ -67,6 +67,9 @@
     "term": "credit-cap"
   },
   {
+    "term": "minimum-cap"
+  },
+  {
     "term": "model"
   },
   {
@@ -175,7 +178,7 @@
     "term": "default-bound"
   },
   {
-    "term": "harness-cap"
+    "term": "bash-timeout"
   },
   {
     "term": "hand-back"
