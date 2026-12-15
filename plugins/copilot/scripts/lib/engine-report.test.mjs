@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readEngineReport } from './engine-report.mjs';
+import { readEngineReport, spendSince } from './engine-report.mjs';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
 const line = (type, data, extra = {}) => JSON.stringify({ type, data, ...extra });
@@ -155,3 +155,51 @@ test('a token kind the usage file leaves out reads unreported, never zero', () =
     writeUsage({ ...USAGE, tokenDetails: { input: { tokenCount: 4 }, output: { tokenCount: 2 } } });
     assert.deepEqual(read(ROUTED).tokens, { input: 4, cacheRead: 'unreported', cacheWrite: 'unreported', output: 2 });
   }));
+
+const TOTALS = (credits, tokens) => ({ credits, tokens });
+const KINDS = (input, cacheRead, cacheWrite, output) => ({ input, cacheRead, cacheWrite, output });
+
+test('a follow-up spent what the session total grew by, in exact decimal credits and per token kind', () => {
+  const after = TOTALS('0.740941', KINDS(20, 10300, 5900, 3786));
+  const before = TOTALS('0.570368', KINDS(9, 10261, 5791, 3052));
+  assert.deepEqual(spendSince(after, before), TOTALS('0.170573', KINDS(11, 39, 109, 734)));
+});
+
+test('a total that did not move is a spend of zero, because the engine reported both totals', () => {
+  const same = TOTALS('1.5', KINDS(1, 2, 3, 4));
+  assert.deepEqual(spendSince(same, same), TOTALS('0', KINDS(0, 0, 0, 0)));
+});
+
+test('with no earlier totals the spend reads unreported, never the running total', () => {
+  const after = TOTALS('0.74', KINDS(1, 2, 3, 4));
+  const unreported = TOTALS('unreported', 'unreported');
+  assert.deepEqual(spendSince(after, null), unreported);
+  assert.deepEqual(spendSince(after, unreported), unreported);
+});
+
+test('with no total of its own the spend reads unreported', () => {
+  const before = TOTALS('0.5', KINDS(1, 2, 3, 4));
+  assert.deepEqual(spendSince(TOTALS('unreported', 'unreported'), before), TOTALS('unreported', 'unreported'));
+});
+
+test('a token kind missing on either side reads unreported for that kind only', () => {
+  const after = TOTALS('2', KINDS(5, 'unreported', 9, 9));
+  const before = TOTALS('1', KINDS(1, 1, 'unreported', 4));
+  assert.deepEqual(spendSince(after, before), TOTALS('1', KINDS(4, 'unreported', 'unreported', 5)));
+});
+
+test('credits and tokens are read apart, so unreported credits leave a reported token spend as it is', () => {
+  const after = TOTALS('unreported', KINDS(5, 5, 5, 5));
+  const before = TOTALS('1', KINDS(1, 1, 1, 1));
+  assert.deepEqual(spendSince(after, before), TOTALS('unreported', KINDS(4, 4, 4, 4)));
+});
+
+test('a total that went down is no spend and reads unreported', () => {
+  const after = TOTALS('0.5', KINDS(1, 1, 1, 1));
+  const before = TOTALS('0.6', KINDS(2, 2, 2, 2));
+  assert.deepEqual(spendSince(after, before), TOTALS('unreported', KINDS('unreported', 'unreported', 'unreported', 'unreported')));
+});
+
+test('credits stay exact past what a float holds', () => {
+  assert.equal(spendSince(TOTALS('9007199.254740993', 'unreported'), TOTALS('9007199.254740992', 'unreported')).credits, '0.000000001');
+});

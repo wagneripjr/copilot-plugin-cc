@@ -87,3 +87,30 @@ export function readEngineReport({ streamText, usagePath, workspace, source }) {
     tokens: tokensOf(usage?.tokenDetails),
   };
 }
+
+function nanoOf(credits) {
+  const match = typeof credits === 'string' ? credits.match(/^(\d+)(?:\.(\d{1,9}))?$/) : null;
+  return match ? BigInt(match[1]) * NANO_PER_CREDIT + BigInt((match[2] ?? '').padEnd(9, '0')) : null;
+}
+
+function creditsSince(after, before) {
+  const to = nanoOf(after);
+  const from = nanoOf(before);
+  return to === null || from === null || to < from ? UNREPORTED : creditsOf(String(to - from));
+}
+
+function countSince(after, before) {
+  return Number.isSafeInteger(after) && Number.isSafeInteger(before) && after >= before ? after - before : UNREPORTED;
+}
+
+function tokensSince(after, before) {
+  if (typeof after !== 'object' || after === null || typeof before !== 'object' || before === null) return UNREPORTED;
+  return Object.fromEntries(TOKEN_KINDS.map(([name]) => [name, countSince(after[name], before[name])]));
+}
+
+export function spendSince(totals, earlier) {
+  return {
+    credits: creditsSince(totals.credits, earlier?.credits),
+    tokens: tokensSince(totals.tokens, earlier?.tokens),
+  };
+}

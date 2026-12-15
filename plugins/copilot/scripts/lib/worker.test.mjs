@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createJob, jobDirectory, readJob } from './job-store.mjs';
+import { createJob, jobDirectory, readJob, readRequest, updateJob } from './job-store.mjs';
 import { runWorker, startWorker, stillRunningLine } from './worker.mjs';
 
 const nodeDirectory = dirname(process.execPath);
@@ -229,4 +229,58 @@ test('a directory that cannot be read before the review ends the job failed, nam
     assert.equal(read.state, 'failed');
     assert.match(read.error, /vanished-directory/);
     assert.equal(read.enginePid ?? null, null);
+  }));
+
+const EARLIER_TOTALS = { credits: '1', tokens: { input: 0, cacheRead: 1, cacheWrite: 1, output: 1 } };
+const UNREPORTED_TOTALS = { credits: 'unreported', tokens: 'unreported' };
+
+async function followUpAfter({ earlier, resume = (id) => ({ previousJobId: id }), engine = REPORTING_ENGINE }, run) {
+  await withJob({ engine }, async ({ job, root, source, workspace }) => {
+    const home = join(workspace, '..', 'copilot-home');
+    const previous = createJob({ root, workspace, request: { argv: [], cwd: workspace } });
+    if (earlier !== undefined) updateJob({ root, id: previous.id, patch: { state: 'succeeded', sessionTotals: earlier } });
+    const request = { ...readRequest({ root, id: job.id }), resume: resume(previous.id) };
+    writeFileSync(join(jobDirectory({ root, id: job.id }), 'request.json'), JSON.stringify(request));
+    await runWorker({ jobId: job.id, source: { ...source, COPILOT_HOME: home } });
+    await run({ read: readJob({ root, id: job.id }) });
+  });
+}
+
+test('a finished run keeps the session totals the engine reported beside its report', () =>
+  withJob({ engine: REPORTING_ENGINE }, async ({ job, root, source, workspace }) => {
+    await runWorker({ jobId: job.id, source: { ...source, COPILOT_HOME: join(workspace, '..', 'copilot-home') } });
+    assert.deepEqual(readJob({ root, id: job.id }).sessionTotals, { credits: '2.5', tokens: { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 } });
+  }));
+
+test('a resumed run reports what the session grew by since the earlier job of that session, and keeps the session totals', () =>
+  followUpAfter({ earlier: EARLIER_TOTALS }, ({ read }) => {
+    assert.equal(read.state, 'succeeded');
+    assert.equal(read.report.credits, '1.5');
+    assert.deepEqual(read.report.tokens, { input: 1, cacheRead: 1, cacheWrite: 2, output: 3 });
+    assert.deepEqual(read.sessionTotals, { credits: '2.5', tokens: { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 } });
+  }));
+
+test('a resumed run whose earlier job reported no spend reads credits and tokens unreported', () =>
+  followUpAfter({ earlier: UNREPORTED_TOTALS }, ({ read }) => {
+    assert.equal(read.report.credits, 'unreported');
+    assert.equal(read.report.tokens, 'unreported');
+    assert.equal(read.report.session, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+  }));
+
+test('a resumed run whose earlier job never finished reads credits and tokens unreported', () =>
+  followUpAfter({}, ({ read }) => {
+    assert.equal(read.report.credits, 'unreported');
+    assert.equal(read.report.tokens, 'unreported');
+  }));
+
+test('a resumed run naming no earlier job reads credits and tokens unreported', () =>
+  followUpAfter({ earlier: EARLIER_TOTALS, resume: () => ({ previousJobId: null }) }, ({ read }) => {
+    assert.equal(read.report.credits, 'unreported');
+    assert.equal(read.report.tokens, 'unreported');
+  }));
+
+test('a resumed run whose own usage file is missing reads credits and tokens unreported', () =>
+  followUpAfter({ earlier: EARLIER_TOTALS, engine: 'process.stdout.write(JSON.stringify({ type: "result", sessionId: "s", exitCode: 0 }) + "\\n");' }, ({ read }) => {
+    assert.equal(read.report.credits, 'unreported');
+    assert.equal(read.report.tokens, 'unreported');
   }));

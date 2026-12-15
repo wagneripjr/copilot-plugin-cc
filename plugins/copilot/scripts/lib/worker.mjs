@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withUsageFile } from './engine-argv.mjs';
 import { buildEngineEnvironment } from './engine-env.mjs';
-import { readEngineReport } from './engine-report.mjs';
+import { readEngineReport, spendSince } from './engine-report.mjs';
 import { readFinalAnswer } from './engine-stream.mjs';
 import { differences, takeFingerprint } from './fingerprint.mjs';
-import { jobDirectory, readRequest, storeRoot, updateJob } from './job-store.mjs';
+import { jobDirectory, readJob, readRequest, storeRoot, updateJob } from './job-store.mjs';
 
 const ENGINE = 'copilot';
 const STORE_VARIABLE = 'CLAUDE_PLUGIN_DATA';
@@ -42,6 +42,10 @@ async function takePrints(request, source, when) {
 
 function movedBetween(request, before, after) {
   return placesOf(request).flatMap((directory, index) => differences(before[index], after[index]).map((change) => (index === 0 ? change : `${directory}: ${change}`)));
+}
+
+function earlierTotals(root, { previousJobId }) {
+  return previousJobId ? readJob({ root, id: previousJobId })?.sessionTotals ?? null : null;
 }
 
 export async function runWorker({ jobId, source }) {
@@ -96,8 +100,10 @@ export async function runWorker({ jobId, source }) {
         if (moved.length > 0) return finish({ state: 'failed', exitCode, error: `the review changed what it must leave as it was: ${moved.join('; ')}` });
         const streamText = readStream(streamPath);
         const findings = readFinalAnswer(streamText);
-        const report = readEngineReport({ streamText, usagePath, workspace: request.cwd, source });
-        return finish({ state: 'succeeded', exitCode, report, ...(findings === null ? {} : { findings }) });
+        const reported = readEngineReport({ streamText, usagePath, workspace: request.cwd, source });
+        const sessionTotals = { credits: reported.credits, tokens: reported.tokens };
+        const report = request.resume ? { ...reported, ...spendSince(sessionTotals, earlierTotals(root, request.resume)) } : reported;
+        return finish({ state: 'succeeded', exitCode, report, sessionTotals, ...(findings === null ? {} : { findings }) });
       }
       const reason = stderr.trim() || (signal ? `copilot was ended by ${signal}` : `copilot exited ${exitCode}`);
       return finish({ state: 'failed', exitCode, error: reason });

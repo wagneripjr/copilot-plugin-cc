@@ -41,7 +41,7 @@ function failure(job) {
   return error;
 }
 
-async function handBack({ root, jobId, background, boundMs, readJob: read, pollMs }) {
+export async function handBack({ root, jobId, background, boundMs, readJob: read, pollMs }) {
   const deadline = Date.now() + boundMs;
   const jobLine = `job: ${jobId}\n`;
   for (;;) {

@@ -83,3 +83,27 @@ test('each named directory reaches the engine as one --add-dir with its path as 
   assert.deepEqual(added, ['/real/one', '/real/two']);
   assert.equal(count(argv, '--disallow-temp-dir'), 1);
 });
+
+test('a resumed run carries --resume with the session id once, and no model and no effort of its own', () => {
+  const argv = build({ resume: 'sess-1', model: 'ignored', effort: 'high' });
+  assert.deepEqual(valuesAfter(argv, '--resume'), ['sess-1']);
+  assert.equal(count(argv, '--resume'), 1);
+  assert.equal(count(argv, '--model'), 0);
+  assert.equal(count(argv, '--reasoning-effort'), 0);
+});
+
+test('a run that is not resumed carries no --resume', () => {
+  assert.equal(count(build(), '--resume'), 0);
+});
+
+test('a resumed run keeps the reading tools, the denied tools, the temp-directory drop and the cap rule', () => {
+  const argv = build({ resume: 'sess-1' });
+  assert.deepEqual(valuesAfter(argv, '--mode'), ['plan']);
+  assert.deepEqual(valuesAfter(argv, '--available-tools').sort(), ['glob', 'rg', 'view']);
+  assert.deepEqual(valuesAfter(argv, '--deny-tool').sort(), ['memory', 'shell', 'url', 'write']);
+  assert.equal(count(argv, '--disallow-temp-dir'), 1);
+  assert.equal(count(argv, '--trust-folder'), 0);
+  assert.deepEqual(valuesAfter(argv, '--max-ai-credits'), ['300']);
+  assert.deepEqual(valuesAfter(build({ resume: 'sess-1', cap: '120' }), '--max-ai-credits'), ['120']);
+  assert.equal(count(build({ resume: 'sess-1', directories: ['/a'] }), '--add-dir'), 1);
+});

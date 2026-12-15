@@ -52,7 +52,7 @@ export function formatJob(job) {
   return head;
 }
 
-function jobsOf({ root, cwd }) {
+export function jobsOf({ root, cwd }) {
   const workspace = realpathSync(cwd);
   let names;
   try {

@@ -3,7 +3,7 @@ const DEFAULT_CAP = '300';
 const READING_TOOLS = ['view', 'rg', 'glob'];
 const DENIED_TOOLS = ['shell', 'write', 'memory', 'url'];
 
-export function buildEngineArgv({ prompt, model, effort, cap, directories = [] }) {
+export function buildEngineArgv({ prompt, model, effort, cap, directories = [], resume = null }) {
   const argv = [
     '-p', prompt,
     '--output-format', 'json',
@@ -12,9 +12,10 @@ export function buildEngineArgv({ prompt, model, effort, cap, directories = [] }
     ...DENIED_TOOLS.flatMap((tool) => ['--deny-tool', tool]),
     '--disallow-temp-dir',
     ...directories.flatMap((directory) => ['--add-dir', directory]),
-    '--model', model ?? FUSION,
     '--max-ai-credits', cap ?? DEFAULT_CAP,
   ];
+  if (resume !== null) return [...argv, '--resume', resume];
+  argv.push('--model', model ?? FUSION);
   if (effort !== null) argv.push('--reasoning-effort', effort);
   return argv;
 }
