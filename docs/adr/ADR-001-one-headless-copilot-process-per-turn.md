@@ -56,7 +56,8 @@ Four facts shape the review leg:
    repository's own hooks and settings stay off.
 3. **The runtime collects the git context.** The engine runs no git. The runtime reads the target
    itself: status, the uncommitted diff, or the diff against the named base. It hands that to the
-   engine, which reads files with its reading tools.
+   engine in the prompt argument, since `copilot -p` does not read standard input, and the engine
+   reads files with its reading tools.
 4. **A fingerprint proves the workspace unchanged.** Before and after a review, the runtime records
    tracked content, untracked and ignored files, HEAD, refs, index and stash. It reads git with
    `GIT_OPTIONAL_LOCKS=0`, so the reading itself never rewrites the index. It records every named
@@ -123,7 +124,10 @@ Four facts shape the review leg:
   `.github/agents` as trusted configuration. Decision 2 keeps the tool set fixed, but their
   instructions reach the engine.
 - **NEG-007**: A fingerprint sees writes, not reads. Confinement to the named directories rests on
-  the engine's path check, which the probe below confirms.
+  the engine's path check, which a probe on 1.0.127 confirmed.
+- **NEG-008**: Known ceiling. The git context travels in the prompt argument, so a target whose
+  collected context passes the operating system's argument limit cannot start the engine, and its
+  review ends failed. This is accepted: nothing refuses such a target earlier and no suite holds it.
 
 ## Alternatives Considered
 
@@ -190,11 +194,11 @@ store included, which FR-001 clause 3 forbids.
 
 ## Implementation Notes
 
-- Probe on the installed engine before the spec: the reading tools' names for decision 2, the
-  best way to hand decision 3's context to the engine without opening another directory, what the
-  cap and the usage file count on a resumed session, whether a prompt-mode run honours approvals
-  saved for the repository, and that a run reads a file in an added directory and is refused one
-  outside the workspace and the added set.
+- Probed on 1.0.127 before the spec: the reading tools are `view`, `rg` and `glob`; `copilot -p`
+  ignores standard input; on a resumed session the usage file and the result event are cumulative
+  for the session, as is the cap; a run reads a file in an added directory and is refused one
+  outside the workspace and the added set. Still unprobed: whether a prompt-mode run honours
+  approvals saved for the repository.
 - The job store lives under the plugin's data directory, never inside the workspace.
 - If `copilot --version` moves, re-run the probes above and FR-001's frozen interfaces.
 
