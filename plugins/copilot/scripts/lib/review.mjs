@@ -47,7 +47,7 @@ export async function handBack({ root, jobId, background, boundMs, readJob: read
   for (;;) {
     const job = read({ root, id: jobId });
     if (job.state === 'failed') throw failure(job);
-    if (job.state === 'succeeded') return formatJob(job);
+    if (job.state === 'succeeded' || job.state === 'cancelled') return formatJob(job);
     if (background && job.engineStartedAt) return jobLine;
     if (Date.now() >= deadline) return background ? jobLine : `${jobLine}${stillRunningLine(jobId)}\n`;
     await sleep(pollMs);

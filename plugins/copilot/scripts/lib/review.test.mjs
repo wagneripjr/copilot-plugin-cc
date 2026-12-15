@@ -92,6 +92,20 @@ test('an engine that ends the job failed fails the review with its own message',
   await assert.rejects(run([], deps), (error) => /Error: refused/.test(error.message) && error.output === 'job: j1\nstate: failed\nerror: Error: refused\n');
 });
 
+test('a foreground review whose job is read as cancelled during the wait ends the wait at once with the cancelled view the result read gives', async () => {
+  const deps = harness({ states: [WORKING, { id: 'j1', state: 'cancelled' }] });
+  const started = Date.now();
+  const output = await run([], deps);
+  assert.equal(output, 'job: j1\nstate: cancelled\n');
+  assert.equal(deps.calls.read, 2);
+  assert.ok(Date.now() - started < 1000);
+});
+
+test('a background review whose job is read as cancelled before the engine spoke hands back the cancelled view too', async () => {
+  const deps = harness({ states: [{ id: 'j1', state: 'cancelled' }] });
+  assert.equal(await run(['--background'], deps), 'job: j1\nstate: cancelled\n');
+});
+
 test('a background review whose engine failed before it spoke fails the review too', async () => {
   const deps = harness({ states: [{ id: 'j1', state: 'failed', error: 'copilot is not installed or not on PATH' }] });
   await assert.rejects(run(['--background'], deps), /copilot is not installed/);
