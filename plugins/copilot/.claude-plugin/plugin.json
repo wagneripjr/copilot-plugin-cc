@@ -1,0 +1,6 @@
+{
+  "name": "copilot",
+  "version": "0.0.0",
+  "description": "Delegate a review to GitHub Copilot as a tracked, resumable job that reports its model, tier, credits and tokens.",
+  "license": "MIT"
+}

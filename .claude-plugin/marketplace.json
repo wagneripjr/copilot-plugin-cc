@@ -1,0 +1,16 @@
+{
+  "name": "copilot-plugin-cc",
+  "owner": {
+    "name": "copilot-plugin-cc"
+  },
+  "metadata": {
+    "description": "GitHub Copilot as a delegation target for Claude Code reviews."
+  },
+  "plugins": [
+    {
+      "name": "copilot",
+      "description": "Delegate a review to GitHub Copilot as a tracked, resumable job that reports its model, tier, credits and tokens.",
+      "source": "./plugins/copilot"
+    }
+  ]
+}
