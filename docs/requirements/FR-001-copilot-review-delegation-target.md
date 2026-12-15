@@ -106,7 +106,9 @@ ADR-001 lists before relying on any of this.
    job can be cancelled, which ends the engine process. A follow-up resumes a review by its Copilot
    session id and is a job of its own. A foreground review still running when a bound below the
    harness's 600-second tool cap passes hands back its job id and keeps running, and the forwarding
-   subagent waits it out and replies with its result.
+   subagent waits it out and replies with its result. The caller can state that bound to the
+   runtime in the environment variable `COPILOT_PLUGIN_BOUND_MS`, in milliseconds; with none
+   stated, the runtime applies its own, and its `--help` names that variable with its default.
 9. **Setup reports and changes nothing.** A setup command reports whether `copilot` is installed,
    its version, whether it is signed in, and the Fusion tier. It installs nothing, signs in to
    nothing and changes no setting.
@@ -120,7 +122,9 @@ ADR-001 lists before relying on any of this.
     shell script in the plugin. The plugin has no runtime dependency on `agentic-sdlc`.
 13. **The live proof is the item's graduation.** No suite in this repository calls the live service.
     Graduation is a review of a hub document through the installed plugin, once on the router and
-    once on a pinned model, each result showing every value of clause 4. [hub, graduation]
+    once on a pinned model, each result showing every value of clause 4. One graduation review is
+    asked of the forwarding subagent, and its reply equals the runtime's output for that review; no
+    suite in this repository starts Claude Code. [hub, graduation]
 
 ## Out of scope
 
@@ -137,7 +141,9 @@ records captured from a real `copilot` run on a synthetic repository, with every
 identifier replaced.
 
 - **Findings unchanged.** The result's findings text equals, byte for byte, the final answer of the
-  replayed stream. The subagent's reply equals the runtime's output.
+  replayed stream. The forwarding subagent's definition names one runtime command for a review,
+  which carries the request as given, and tells the subagent to run it once and reply with its
+  stdout unchanged.
 - **Target.** Each target form reaches the engine as the caller named it. A review naming no target
   on a clean tree ends refused, and the stand-in records no start.
 - **Workspace untouched.** A fingerprint of tracked content, untracked and ignored files, HEAD, refs,
@@ -165,12 +171,17 @@ identifier replaced.
   newest.
 - **Resume.** A follow-up naming a Copilot session id starts the engine with `--resume` and that id,
   and gets a job record of its own.
-- **Bounded wait.** A foreground review still running at the bound prints its job id and a
-  continuation line. The subagent waits it out and replies with the result.
+- **Bounded wait.** A foreground review still running at a bound the caller states prints its job id
+  and the still-running line the forwarding subagent's definition waits on, and keeps running. The
+  status and result commands that definition names read that job. With no bound stated, the
+  runtime's help states a bound below the cap.
 - **Setup.** Setup reports installed, version, signed-in state and tier from a stand-in, and the
   stand-in records no write command.
 - **Subagent description.** The description names Copilot and reviews, and differs from the Codex
   and the Antigravity subagents' descriptions.
+- **Subagent.** The forwarding subagent's definition gives it Bash and no other tool, and tells it to
+  wait out a handed-back review with the runtime's status command and reply with the result
+  command's stdout unchanged.
 - **Version.** `--version` prints the manifest's version.
 - **Runtime rule.** A source scan finds no `shell: true`, `exec(`, `execSync(`, no `.sh` file and no
   npm dependency.
