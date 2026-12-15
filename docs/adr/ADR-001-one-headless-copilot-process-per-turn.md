@@ -1,0 +1,164 @@
+---
+id: ADR-001
+type: ADR
+status: Proposed
+title: "ADR-001: One headless copilot process per turn, with a review leg whose tools the run fixes"
+description: The plugin starts one prompt-mode copilot process per turn with no server, fixes the review leg's tools on the command line instead of trusting saved permissions, collects git context itself, proves the workspace unchanged by a before-and-after fingerprint, and reads every reported value from the engine's own output.
+date: 2026-12-15
+tags:
+  - runtime
+  - delegation
+supersedes: null
+superseded_by: null
+---
+# ADR-001: One headless copilot process per turn, with a review leg whose tools the run fixes
+
+## Status
+
+**Proposed**. Drafted with FR-001 from the hub's measurement for hub R-168 and from this
+repository's reading of the `copilot` 1.0.127 help. It is accepted when FR-001 is approved.
+
+## Context
+
+FR-001 asks for reviews delegated to the GitHub Copilot CLI as tracked jobs that change nothing in
+the workspace, run under a credit cap, start with none of the calling session's environment, and
+report the session, model, tier, credits and tokens from the engine's own output.
+
+`copilot` offers three routes: prompt mode (`-p`) with a JSON event stream, a server that speaks
+the Agent Client Protocol (`--acp`), and interactive mode with its own review commands. Only prompt
+mode was exercised. It ends in a result event carrying the session id and exit code, emits a routing
+event naming the model and tier, resumes headless by session id, and writes a usage file on request.
+
+Three facts shape the review leg:
+
+- Prompt mode denies a tool no allow rule approves, but the operator's saved permission mode can
+  approve every tool, and that saved mode applies to every run.
+- Plan mode edited nothing in two runs. Two runs are not a guarantee.
+- User-level hooks run in every run and receive the starter's environment. Started from a Claude
+  session, a hook received that session's project directory and messaging token.
+
+## Decision
+
+1. **One prompt-mode process per turn, and no server.** Each turn is one `copilot -p <prompt>
+   --output-format json` process. A follow-up turn is a new process with `--resume <session-id>`.
+   Every run, a foreground one included, goes through a detached worker that owns the engine
+   process, as in both model plugins.
+2. **The run fixes the review leg's tools.** A review runs with `--mode plan`. `--available-tools`
+   names only the engine's reading tools, which also hides every MCP and plugin tool. `--deny-tool`
+   denies `shell`, `write`, `memory` and `url`, and a deny rule wins over any saved allow. A run never
+   gets `--allow-all`, `--allow-all-tools`, `--yolo`, `--trust-folder` or `--add-dir`, so a reviewed
+   repository's own hooks and settings stay off.
+3. **The runtime collects the git context.** The engine runs no git. The runtime reads the target
+   itself: status, the uncommitted diff, or the diff against the named base. It hands that to the
+   engine, which reads files with its reading tools.
+4. **A fingerprint proves the workspace unchanged.** Before and after a review, the runtime records
+   tracked content, untracked and ignored files, HEAD, refs, index and stash. It reads git with
+   `GIT_OPTIONAL_LOCKS=0`, so the reading itself never rewrites the index. When the two differ the
+   job ends failed and names the difference.
+5. **Model and effort pass through, and the tier is never touched.** `--model` carries the caller's
+   model, or `fusion` when the caller names none. `--reasoning-effort` is passed only when the
+   caller names one. The runtime never passes `--auto-tier` and never runs a `copilot config` write.
+   Setup reads the tier with `copilot config fusionTier`.
+6. **Every run is capped.** Every engine argv, a resumed one included, carries `--max-ai-credits`
+   with the caller's value or the plugin's default.
+7. **The engine's environment is an allowlist.** The runtime builds it from `PATH`, `HOME`, `USER`,
+   `LOGNAME`, `SHELL`, `TMPDIR`, `LANG`, `LC_*` and, when set, `COPILOT_HOME`. No token variable
+   is passed. The engine signs in with its own stored credentials.
+8. **Every reported value comes from the engine.** The session id comes from the result event. The
+   record location is the session's folder under the Copilot home, whose first event's working
+   directory the runtime checks against the job's. The model and tier come from the routing event,
+   or from the usage file for a pinned model. Credits and tokens come from a `--usage-output-file`
+   written into the job's own directory. A missing value is recorded as unreported.
+9. **The job key is the plugin's.** A job id names the record. The Copilot session id is a field of
+   the job, and a follow-up names that session id. No run passes `--trust-folder`, so a resumed run
+   never meets its refusal.
+10. **The findings are the final answer.** The engine's final answer is stored and returned
+    verbatim. Nothing parses or types it.
+11. **Runtime rule and subagent.** The runtime follows hub ADR-014: zero-dependency Node, every
+    process an executable plus an argv array, no shell. A thin subagent with only `Bash` forwards a
+    request to the runtime and replies with its output. When a foreground run outlasts the bound,
+    the subagent waits it out with bounded status calls and then reads the result once.
+
+## Consequences
+
+### Positive
+
+- **POS-001**: The review leg's safety does not depend on the operator's saved permissions or on
+  plan mode holding. It holds through what the run passes and what the fingerprint checks.
+- **POS-002**: Every interface used was measured headless or read from the installed help, and
+  none needs a long-lived process.
+- **POS-003**: Hooks and the engine see no Claude session variable, so a delegated run cannot reach
+  the caller's transcript, messaging channel or plugin data through its environment.
+- **POS-004**: Cost, model and tier are on every job record, so trying Fusion in reviews produces
+  its own evidence.
+
+### Negative
+
+- **NEG-001**: The engine cannot run git, so history beyond what the runtime collects is out of its
+  reach.
+- **NEG-002**: An operator who signs in to Copilot only through a token variable cannot run the
+  plugin until the engine stores a sign-in of its own.
+- **NEG-003**: The cap is soft. One model call can pass it.
+- **NEG-004**: User-level hooks still run, since they are the operator's. A hook that writes the
+  workspace fails the review through decision 4 instead of being prevented.
+- **NEG-005**: Fingerprinting ignored files costs time in a large tree.
+
+## Alternatives Considered
+
+### Alternative 1: Drive Copilot through its Agent Client Protocol server
+
+**Description**: Start `copilot --acp` and create, load and close sessions over stdio, with a model
+and a mode per session.
+
+**Rejected because**: It was read from the help and one handshake, never exercised. Nothing FR-001
+asks for needs it: resume, cancel and every reported value work headless. A server per job adds a
+lifetime to manage. Revisit if a probe shows it offers typed findings, a cleaner cancel or per-turn
+usage that prompt mode lacks.
+
+### Alternative 2: Use Copilot's interactive review commands
+
+**Description**: Run the engine's own review command instead of a review prompt.
+
+**Rejected because**: Whether a headless run reaches them is unprobed, and interactive mode needs a
+terminal.
+
+### Alternative 3: Trust plan mode to keep a review read-only
+
+**Description**: Run reviews in plan mode with no other tool rules.
+
+**Rejected because**: Two clean runs do not establish that plan mode never edits, and the operator's
+saved permission mode can approve tools in any mode.
+
+### Alternative 4: Let the engine run read-only git commands
+
+**Description**: Allow `shell(git diff)`, `shell(git log)` and `shell(git show)` and deny `write`.
+
+**Rejected because**: An allow rule adds to what the saved permission mode already approves. Under
+a permissive saved mode, every shell command a deny list misses runs. Shell rules match only a
+first subcommand, and no deny list names every command that writes.
+
+### Alternative 5: Fork the Codex or the Antigravity plugin
+
+**Description**: Start from either plugin's runtime and adapt it.
+
+**Rejected because**: The operator ruled that the model plugins are models and never bases.
+
+### Alternative 6: Pass the calling environment through
+
+**Description**: Start the engine with the runtime's own environment, as the Codex plugin does.
+
+**Rejected because**: FR-001 clause 6 forbids it, and the hub measured a user-level hook receiving
+the calling session's project directory and messaging token.
+
+## Implementation Notes
+
+- Probe on the installed engine before the spec: the reading tools' names for decision 2, the
+  best way to hand decision 3's context to the engine, and what the cap and the usage file count on
+  a resumed session.
+- The job store lives under the plugin's data directory, never inside the workspace.
+- If `copilot --version` moves, re-run the probes above and FR-001's frozen interfaces.
+
+## References
+
+- hub R-168 (roadmap item), hub ADR-014 (runtime rule)
+- FR-001
