@@ -160,3 +160,30 @@ test('a failed run stores no report', () =>
     await runWorker({ jobId: job.id, source });
     assert.equal('report' in readJob({ root, id: job.id }), false);
   }));
+
+test('an engine that exits zero after writing a file in the workspace ends the job failed, naming that file and storing no findings or report', () =>
+  withJob({ engine: 'require("node:fs").writeFileSync("engine-note.txt", "x"); process.stdout.write(JSON.stringify({ type: "assistant.message", data: { content: "ok", phase: "final_answer" } }) + "\\n");' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.match(read.error, /engine-note\.txt/);
+    assert.equal(read.exitCode, 0);
+    assert.equal('findings' in read, false);
+    assert.equal('report' in read, false);
+  }));
+
+test('an engine that leaves the workspace as it found it ends the job succeeded', () =>
+  withJob({ engine: 'process.stdout.write("{}\\n");' }, async ({ job, root, source, workspace }) => {
+    writeFileSync(join(workspace, 'kept.txt'), 'kept');
+    await runWorker({ jobId: job.id, source });
+    assert.equal(readJob({ root, id: job.id }).state, 'succeeded');
+  }));
+
+test('a workspace that cannot be read before the review ends the job failed and never starts the engine', () =>
+  withJob({ engine: 'process.stdout.write("{}\\n");', request: { cwd: '/nonexistent-review-workspace' } }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.match(read.error, /nonexistent-review-workspace/);
+    assert.equal(read.enginePid ?? null, null);
+  }));

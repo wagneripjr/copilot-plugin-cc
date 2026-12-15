@@ -6,6 +6,7 @@ import { withUsageFile } from './engine-argv.mjs';
 import { buildEngineEnvironment } from './engine-env.mjs';
 import { readEngineReport } from './engine-report.mjs';
 import { readFinalAnswer } from './engine-stream.mjs';
+import { differences, takeFingerprint } from './fingerprint.mjs';
 import { jobDirectory, readRequest, storeRoot, updateJob } from './job-store.mjs';
 
 const ENGINE = 'copilot';
@@ -24,13 +25,20 @@ function readStream(path) {
   }
 }
 
-export function runWorker({ jobId, source }) {
+export async function runWorker({ jobId, source }) {
   const root = storeRoot(source);
   const request = readRequest({ root, id: jobId });
   const directory = jobDirectory({ root, id: jobId });
   const streamPath = join(directory, 'stream.jsonl');
   const usagePath = join(directory, 'usage.json');
   const update = (patch) => updateJob({ root, id: jobId, patch });
+  let before;
+  try {
+    before = await takeFingerprint({ directory: request.cwd, source });
+  } catch (error) {
+    update({ state: 'failed', error: `the workspace could not be read before the review: ${error.message}`, endedAt: new Date().toISOString() });
+    return;
+  }
   return new Promise((resolve) => {
     let stderr = '';
     let spoke = false;
@@ -58,8 +66,15 @@ export function runWorker({ jobId, source }) {
     child.once('error', (error) => {
       finish({ state: 'failed', error: error.code === 'ENOENT' ? 'copilot is not installed or not on PATH' : error.message });
     });
-    child.once('close', (exitCode, signal) => {
+    child.once('close', async (exitCode, signal) => {
       if (exitCode === 0) {
+        let moved;
+        try {
+          moved = differences(before, await takeFingerprint({ directory: request.cwd, source }));
+        } catch (error) {
+          return finish({ state: 'failed', exitCode, error: `the workspace could not be read after the review: ${error.message}` });
+        }
+        if (moved.length > 0) return finish({ state: 'failed', exitCode, error: `the review changed what it must leave as it was: ${moved.join('; ')}` });
         const streamText = readStream(streamPath);
         const findings = readFinalAnswer(streamText);
         const report = readEngineReport({ streamText, usagePath, workspace: request.cwd, source });
