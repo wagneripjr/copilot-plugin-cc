@@ -92,7 +92,9 @@ Four facts shape the review leg:
 12. **Runtime rule and subagent.** The runtime follows hub ADR-014: zero-dependency Node, every
     process an executable plus an argv array, no shell. A thin subagent with only `Bash` forwards a
     request to the runtime and replies with its output. When a foreground run outlasts the bound,
-    the subagent waits it out with bounded status calls and then reads the result once.
+    the subagent waits it out with bounded status calls and then reads the result once. The
+    runtime's default bound is below 120 seconds, Claude Code's default Bash timeout, so the
+    hand-back reaches the subagent whatever timeout its Bash call asks for.
 
 ## Consequences
 
