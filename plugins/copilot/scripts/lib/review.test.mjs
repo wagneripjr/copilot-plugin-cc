@@ -25,7 +25,7 @@ test('a review starts one engine run in the workspace, handed the status and the
   assert.equal(calls.engine.length, 1);
   assert.equal(calls.engine[0].cwd, '/w');
   assert.equal(calls.engine[0].source, source);
-  assert.deepEqual(calls.collect[0], { cwd: '/w', source });
+  assert.deepEqual(calls.collect[0], { cwd: '/w', source, target: { kind: 'uncommitted' } });
   const prompt = calls.engine[0].argv[calls.engine[0].argv.indexOf('-p') + 1];
   assert.ok(prompt.includes(CONTEXT.status));
   assert.ok(prompt.includes(CONTEXT.diff));
@@ -65,4 +65,33 @@ test('a bad option fails before git or the engine is touched', async () => {
 test('a finished review says so and claims nothing the engine did not report', async () => {
   const { engine, collect } = harness();
   assert.equal(await runReview({ args: [], source, cwd: '/w', engine, collect }), 'Review finished.\n');
+});
+
+test('no uncommitted change and no named target is refused as nothing to review, before any engine starts', async () => {
+  const { calls, engine, collect } = harness({ context: { status: '', diff: '' } });
+  await assert.rejects(runReview({ args: [], source, cwd: '/w', engine, collect }), /nothing to review/i);
+  assert.equal(calls.engine.length, 0);
+});
+
+test('a base ref reaches the prompt as written with the log of the commits after it', async () => {
+  const { calls, engine, collect } = harness({ context: { status: '', log: 'abc123 a later commit\n', diff: 'diff body\n' } });
+  await runReview({ args: ['--base', 'release-1'], source, cwd: '/w', engine, collect });
+  assert.deepEqual(calls.collect[0].target, { kind: 'base-ref', ref: 'release-1' });
+  const prompt = calls.engine[0].argv[calls.engine[0].argv.indexOf('-p') + 1];
+  assert.ok(prompt.includes('release-1'));
+  assert.ok(prompt.includes('abc123 a later commit'));
+  assert.ok(prompt.includes('diff body'));
+});
+
+test('a base ref review of a clean workspace still runs, because the target is named', async () => {
+  const { calls, engine, collect } = harness({ context: { status: '', log: 'abc123 c\n', diff: '' } });
+  await runReview({ args: ['--base', 'release-1'], source, cwd: '/w', engine, collect });
+  assert.equal(calls.engine.length, 1);
+});
+
+test('named files reach the prompt with their path and their content', async () => {
+  const { calls, engine, collect } = harness({ context: { files: [{ path: 'lib/a.mjs', content: 'const a = 1;\n' }, { path: 'docs/b.md', content: 'bee\n' }] } });
+  await runReview({ args: ['--file', 'lib/a.mjs', '--file', 'docs/b.md'], source, cwd: '/w', engine, collect });
+  const prompt = calls.engine[0].argv[calls.engine[0].argv.indexOf('-p') + 1];
+  for (const text of ['lib/a.mjs', 'const a = 1;', 'docs/b.md', 'bee']) assert.ok(prompt.includes(text), text);
 });

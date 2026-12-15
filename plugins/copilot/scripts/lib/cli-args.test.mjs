@@ -25,3 +25,21 @@ test('a flag whose value is missing is refused by name', () => {
 test('a flag the review does not know is refused by name', () => {
   assert.throws(() => parseReviewArgs(['--yolo']), /unknown review option "--yolo"/);
 });
+
+test('--base names the changes since a base ref', () => {
+  assert.deepEqual(parseReviewArgs(['--base', 'release-1']).target, { kind: 'base-ref', ref: 'release-1' });
+});
+
+test('--file may repeat and names the files in the order given', () => {
+  assert.deepEqual(parseReviewArgs(['--file', 'a.mjs', '--file', 'dir/b.mjs']).target, { kind: 'named-files', files: ['a.mjs', 'dir/b.mjs'] });
+});
+
+test('a base ref that starts with a dash is refused so it can never read as a git option', () => {
+  assert.throws(() => parseReviewArgs(['--base', '-x']), /base ref "-x"/);
+});
+
+test('more than one kind of target is refused by name', () => {
+  assert.throws(() => parseReviewArgs(['--base', 'main', '--file', 'a.mjs']), /one target/);
+  assert.throws(() => parseReviewArgs(['--uncommitted', '--base', 'main']), /one target/);
+  assert.throws(() => parseReviewArgs(['--base', 'a', '--base', 'b']), /one target/);
+});

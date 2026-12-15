@@ -80,3 +80,32 @@ test('a directory that is not a repository is refused with git\'s own words', as
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a base ref brings the log of the commits after it and the diff against it', () =>
+  withRepository(async (root) => {
+    git(root, 'branch', 'base-point');
+    writeFileSync(join(root, 'b.txt'), 'later\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '-m', 'second change');
+    const context = await collectGitContext({ cwd: root, target: { kind: 'base-ref', ref: 'base-point' }, source });
+    assert.match(context.log, /second change/);
+    assert.doesNotMatch(context.log, /first/);
+    assert.match(context.diff, /^\+later$/m);
+  }));
+
+test('a base ref that does not exist is refused with git\'s own words', () =>
+  withRepository(async (root) => {
+    await assert.rejects(collectGitContext({ cwd: root, target: { kind: 'base-ref', ref: 'no-such-ref' }, source }), /no-such-ref/);
+  }));
+
+test('named files bring their path and their content as written on disk', () =>
+  withRepository(async (root) => {
+    writeFileSync(join(root, 'a.txt'), 'one\nuncommitted line\n');
+    const context = await collectGitContext({ cwd: root, target: { kind: 'named-files', files: ['a.txt'] }, source });
+    assert.deepEqual(context.files, [{ path: 'a.txt', content: 'one\nuncommitted line\n' }]);
+  }));
+
+test('a named file that cannot be read is refused naming its path', () =>
+  withRepository(async (root) => {
+    await assert.rejects(collectGitContext({ cwd: root, target: { kind: 'named-files', files: ['missing.txt'] }, source }), /missing\.txt/);
+  }));
