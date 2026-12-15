@@ -3,7 +3,7 @@ id: ADR-001
 type: ADR
 status: Proposed
 title: "ADR-001: One headless copilot process per turn, with a review leg whose tools the run fixes"
-description: The plugin starts one prompt-mode copilot process per turn with no server, fixes the review leg's tools on the command line instead of trusting saved permissions, collects git context itself, proves the workspace unchanged by a before-and-after fingerprint, and reads every reported value from the engine's own output.
+description: The plugin starts one prompt-mode copilot process per turn with no server, fixes the review leg's tools on the command line instead of trusting saved permissions, collects git context itself, opens only the directories the caller names, proves the workspace and those directories unchanged by a before-and-after fingerprint, and reads every reported value from the engine's own output.
 date: 2026-12-15
 tags:
   - runtime
@@ -29,10 +29,14 @@ the Agent Client Protocol (`--acp`), and interactive mode with its own review co
 mode was exercised. It ends in a result event carrying the session id and exit code, emits a routing
 event naming the model and tier, resumes headless by session id, and writes a usage file on request.
 
-Three facts shape the review leg:
+Four facts shape the review leg:
 
-- Prompt mode denies a tool no allow rule approves, but the operator's saved permission mode can
-  approve every tool, and that saved mode applies to every run.
+- Prompt mode denies a tool no allow rule approves, and the saved default permission mode is
+  ignored outside interactive runs. Approvals the operator saved for a repository or a directory
+  still exist beside a run's own rules, and whether a prompt-mode run honours them is unprobed.
+- The hub's review practice names the files under review and a sibling repository to verify them
+  against, read-only. A run reads only its working directory and the temp directory unless it is
+  given more, so FR-001 lets a caller name further directories and confines the run to them.
 - Plan mode edited nothing in two runs. Two runs are not a guarantee.
 - User-level hooks run in every run and receive the starter's environment. Started from a Claude
   session, a hook received that session's project directory and messaging token.
@@ -45,36 +49,45 @@ Three facts shape the review leg:
    process, as in both model plugins.
 2. **The run fixes the review leg's tools.** A review runs with `--mode plan`. `--available-tools`
    names only the engine's reading tools, which also hides every MCP and plugin tool. `--deny-tool`
-   denies `shell`, `write`, `memory` and `url`, and a deny rule wins over any saved allow. A run never
-   gets `--allow-all`, `--allow-all-tools`, `--yolo`, `--trust-folder` or `--add-dir`, so a reviewed
+   denies `shell`, `write`, `memory` and `url`, and a deny rule wins over any saved allow.
+   `--disallow-temp-dir` drops the temp directory. A run never gets `--allow-all`,
+   `--allow-all-tools`, `--allow-all-paths`, `--yolo` or `--trust-folder`, so a reviewed
    repository's own hooks and settings stay off.
 3. **The runtime collects the git context.** The engine runs no git. The runtime reads the target
    itself: status, the uncommitted diff, or the diff against the named base. It hands that to the
    engine, which reads files with its reading tools.
 4. **A fingerprint proves the workspace unchanged.** Before and after a review, the runtime records
    tracked content, untracked and ignored files, HEAD, refs, index and stash. It reads git with
-   `GIT_OPTIONAL_LOCKS=0`, so the reading itself never rewrites the index. When the two differ the
-   job ends failed and names the difference.
-5. **Model and effort pass through, and the tier is never touched.** `--model` carries the caller's
+   `GIT_OPTIONAL_LOCKS=0`, so the reading itself never rewrites the index. It records every named
+   directory the same way, and a named directory outside git by every file's path and content hash.
+   When the two differ the job ends failed and names the difference.
+5. **A further directory is added with `--add-dir`, and nothing else is.** The caller names each
+   directory with the plugin's repeatable `--add-dir <directory>`. The runtime resolves each to its
+   real path, refuses the job before any engine starts when one is missing or is not a directory,
+   records the set in the job, and passes each once as the engine's `--add-dir <real path>`. The
+   engine's own `--add-dir` is the native route, and it opens a directory to every reading tool,
+   search included. The git context of decision 3 covers only the workspace target. A follow-up
+   carries only the directories it names.
+6. **Model and effort pass through, and the tier is never touched.** `--model` carries the caller's
    model, or `fusion` when the caller names none. `--reasoning-effort` is passed only when the
    caller names one. The runtime never passes `--auto-tier` and never runs a `copilot config` write.
    Setup reads the tier with `copilot config fusionTier`.
-6. **Every run is capped.** Every engine argv, a resumed one included, carries `--max-ai-credits`
+7. **Every run is capped.** Every engine argv, a resumed one included, carries `--max-ai-credits`
    with the caller's value or the plugin's default.
-7. **The engine's environment is an allowlist.** The runtime builds it from `PATH`, `HOME`, `USER`,
+8. **The engine's environment is an allowlist.** The runtime builds it from `PATH`, `HOME`, `USER`,
    `LOGNAME`, `SHELL`, `TMPDIR`, `LANG`, `LC_*` and, when set, `COPILOT_HOME`. No token variable
    is passed. The engine signs in with its own stored credentials.
-8. **Every reported value comes from the engine.** The session id comes from the result event. The
+9. **Every reported value comes from the engine.** The session id comes from the result event. The
    record location is the session's folder under the Copilot home, whose first event's working
    directory the runtime checks against the job's. The model and tier come from the routing event,
    or from the usage file for a pinned model. Credits and tokens come from a `--usage-output-file`
    written into the job's own directory. A missing value is recorded as unreported.
-9. **The job key is the plugin's.** A job id names the record. The Copilot session id is a field of
+10. **The job key is the plugin's.** A job id names the record. The Copilot session id is a field of
    the job, and a follow-up names that session id. No run passes `--trust-folder`, so a resumed run
    never meets its refusal.
-10. **The findings are the final answer.** The engine's final answer is stored and returned
+11. **The findings are the final answer.** The engine's final answer is stored and returned
     verbatim. Nothing parses or types it.
-11. **Runtime rule and subagent.** The runtime follows hub ADR-014: zero-dependency Node, every
+12. **Runtime rule and subagent.** The runtime follows hub ADR-014: zero-dependency Node, every
     process an executable plus an argv array, no shell. A thin subagent with only `Bash` forwards a
     request to the runtime and replies with its output. When a foreground run outlasts the bound,
     the subagent waits it out with bounded status calls and then reads the result once.
@@ -91,6 +104,8 @@ Three facts shape the review leg:
   the caller's transcript, messaging channel or plugin data through its environment.
 - **POS-004**: Cost, model and tier are on every job record, so trying Fusion in reviews produces
   its own evidence.
+- **POS-005**: A review can verify the files under review against a sibling repository it reads
+  read-only, so the plugin carries the hub's own review practice.
 
 ### Negative
 
@@ -101,7 +116,13 @@ Three facts shape the review leg:
 - **NEG-003**: The cap is soft. One model call can pass it.
 - **NEG-004**: User-level hooks still run, since they are the operator's. A hook that writes the
   workspace fails the review through decision 4 instead of being prevented.
-- **NEG-005**: Fingerprinting ignored files costs time in a large tree.
+- **NEG-005**: Fingerprinting ignored files costs time in a large tree, and each named directory
+  adds its own.
+- **NEG-006**: The engine's `--add-dir` also loads the directory's `.github/skills` and
+  `.github/agents` as trusted configuration. Decision 2 keeps the tool set fixed, but their
+  instructions reach the engine.
+- **NEG-007**: A fingerprint sees writes, not reads. Confinement to the named directories rests on
+  the engine's path check, which the probe below confirms.
 
 ## Alternatives Considered
 
@@ -126,16 +147,16 @@ terminal.
 
 **Description**: Run reviews in plan mode with no other tool rules.
 
-**Rejected because**: Two clean runs do not establish that plan mode never edits, and the operator's
-saved permission mode can approve tools in any mode.
+**Rejected because**: Two clean runs do not establish that plan mode never edits, and an approval
+the operator saved for the repository may approve a tool the run did not ask for.
 
 ### Alternative 4: Let the engine run read-only git commands
 
 **Description**: Allow `shell(git diff)`, `shell(git log)` and `shell(git show)` and deny `write`.
 
-**Rejected because**: An allow rule adds to what the saved permission mode already approves. Under
-a permissive saved mode, every shell command a deny list misses runs. Shell rules match only a
-first subcommand, and no deny list names every command that writes.
+**Rejected because**: An allow rule adds to what saved approvals may already grant, so a command
+once approved for the repository and missed by the deny list runs. Shell rules match only a first
+subcommand, and no deny list names every command that writes.
 
 ### Alternative 5: Fork the Codex or the Antigravity plugin
 
@@ -147,14 +168,32 @@ first subcommand, and no deny list names every command that writes.
 
 **Description**: Start the engine with the runtime's own environment, as the Codex plugin does.
 
-**Rejected because**: FR-001 clause 6 forbids it, and the hub measured a user-level hook receiving
+**Rejected because**: FR-001 clause 7 forbids it, and the hub measured a user-level hook receiving
 the calling session's project directory and messaging token.
+
+### Alternative 7: Grant a named directory with a read allow rule
+
+**Description**: Pass `--allow-tool 'read(<directory>/**)'` instead of `--add-dir`, so the
+directory's skills and agents are not loaded.
+
+**Rejected because**: Whether a read rule passes the engine's path check, and whether the search
+tools honour it, is unprobed. `--add-dir` is the engine's native route. Revisit if NEG-006 proves to
+matter and a probe shows the rule confines every reading tool.
+
+### Alternative 8: Turn the path check off
+
+**Description**: Pass `--allow-all-paths` so a review can read any sibling.
+
+**Rejected because**: It opens every path on the machine, the Copilot home and the plugin's job
+store included, which FR-001 clause 3 forbids.
 
 ## Implementation Notes
 
 - Probe on the installed engine before the spec: the reading tools' names for decision 2, the
-  best way to hand decision 3's context to the engine, and what the cap and the usage file count on
-  a resumed session.
+  best way to hand decision 3's context to the engine without opening another directory, what the
+  cap and the usage file count on a resumed session, whether a prompt-mode run honours approvals
+  saved for the repository, and that a run reads a file in an added directory and is refused one
+  outside the workspace and the added set.
 - The job store lives under the plugin's data directory, never inside the workspace.
 - If `copilot --version` moves, re-run the probes above and FR-001's frozen interfaces.
 

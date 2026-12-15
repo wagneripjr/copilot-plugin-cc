@@ -19,8 +19,11 @@ and copy nothing from them.
 - **One `copilot -p` process per turn, and no server.** Output is `--output-format json`. A
   follow-up resumes with `--resume <session-id>`. The `--acp` server is not used.
 - **The run fixes the review leg's tools.** `--mode plan`, `--available-tools` limited to reading
-  tools, `--deny-tool` for `shell`, `write`, `memory` and `url`. Never `--allow-all*`, `--yolo`,
-  `--trust-folder` or `--add-dir`. The runtime collects git context; the engine runs no git.
+  tools, `--deny-tool` for `shell`, `write`, `memory` and `url`, `--disallow-temp-dir`. Never
+  `--allow-all*`, `--yolo` or `--trust-folder`. The runtime collects git context; the engine runs no
+  git.
+- **Outside the workspace, a review reads only what the caller names.** Each directory the caller
+  names goes to the engine once as `--add-dir <real path>`, and the fingerprint covers it too.
 - **A review changes nothing.** A before-and-after workspace fingerprint, read with
   `GIT_OPTIONAL_LOCKS=0`, fails a job whose workspace moved.
 - **No model named means `--model fusion` and no effort.** The plugin never sets the Fusion tier or

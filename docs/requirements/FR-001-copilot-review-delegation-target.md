@@ -3,7 +3,7 @@ id: FR-001
 type: Requirement
 status: Draft
 title: "FR-001: Copilot is a review delegation target beside Codex and Antigravity"
-description: A session hands a review to the GitHub Copilot CLI through one plugin as a tracked, resumable job that leaves the workspace untouched, runs under a credit cap, and reports the session, model, tier, credits and tokens the engine itself reported.
+description: A session hands a review to the GitHub Copilot CLI through one plugin as a tracked, resumable job that leaves the workspace untouched, reads outside it only the directories the caller names, runs under a credit cap, and reports the session, model, tier, credits and tokens the engine itself reported.
 derives-from: [hub:R-168]
 adrs: [hub:ADR-014, ADR-001]
 ---
@@ -47,6 +47,10 @@ ADR-001 lists before relying on any of this.
 - **Spend.** `--max-ai-credits <n>` caps a run. The cap is soft: one model call can pass it before
   the engine stops. The engine's help states a minimum of 30. `--usage-output-file <file>` writes
   credits, premium requests and tokens per model and per agent when the session ends.
+- **File access.** A run reads its working directory and the system temp directory.
+  `--add-dir <directory>` adds a directory and also loads its `.github/skills` and `.github/agents`
+  as trusted configuration. `--disallow-temp-dir` drops the temp directory, and `--allow-all-paths`
+  removes the check.
 - **Plan mode.** `--mode plan`. Two measured runs edited nothing in the workspace. Two runs do not
   establish that it never edits.
 - **Resume.** `--resume <session-id>` continues a session headless, with its earlier turns in
@@ -69,25 +73,31 @@ ADR-001 lists before relying on any of this.
    every untracked file (ignored ones included) and the git state (HEAD, refs, index, stash) are
    as they were before it. Plan mode alone is not taken as proof of this. A review after which the
    workspace differs ends failed, and its result names what changed.
-3. **Every result says what ran and what it cost, from the engine's own output.** A result names
+3. **A review reads outside its workspace only the directories the caller names.** A caller may
+   name further directories a review may read, such as a sibling repository to verify a claim
+   against. The review reads those and nothing else outside its workspace: not the temp directory,
+   not any other path. A named directory that does not exist or is not a directory is refused before
+   any engine starts. Clause 2 holds for every named directory as it does for the workspace. A
+   follow-up reads only the directories it names itself.
+4. **Every result says what ran and what it cost, from the engine's own output.** A result names
    the Copilot session id and where its record is, the model that answered, the tier when the router
    picked the model, and the credits and tokens the run spent. Each value is read from the engine's
    own output and never inferred. A value the engine did not report reads as unreported, never as
    zero and never as the value that was asked for.
-4. **A named model and effort reach the engine unchanged, and its refusal reaches the caller.**
+5. **A named model and effort reach the engine unchanged, and its refusal reaches the caller.**
    A model and an effort the caller names are passed to the engine as written. A review that names
    no model asks for `fusion` and passes no effort of its own. What the engine refuses, such as an
    effort on Fusion, ends the job failed with the engine's own message. The plugin never sets the
    tier or any other Copilot setting.
-5. **Every run carries a credit cap, and the caller can state one.** Every engine run, a resumed one
+6. **Every run carries a credit cap, and the caller can state one.** Every engine run, a resumed one
    included, is started with a credit cap. It is the caller's value when the caller states one, and
    the plugin's default otherwise. A cap the engine refuses reaches the caller as the engine's
    refusal.
-6. **The engine starts with nothing of the calling session's environment.** The engine process gets
+7. **The engine starts with nothing of the calling session's environment.** The engine process gets
    an environment the runtime builds from a fixed list of operating-system variables. No variable
    that Claude Code or the calling session set reaches the engine or a hook it runs: not the project
    directory, not the messaging token, not the plugin's own data or root.
-7. **A review is a tracked job.** Every review gets a job record kept outside the workspace,
+8. **A review is a tracked job.** Every review gets a job record kept outside the workspace,
    with one terminal state: succeeded, failed or cancelled. A review can run in the background.
    Its status and result can be read later, from a later session included. Status with no job id
    lists the workspace's jobs newest first, and result with no job id shows the newest. A running
@@ -95,20 +105,20 @@ ADR-001 lists before relying on any of this.
    session id and is a job of its own. A foreground review still running when a bound below the
    harness's 600-second tool cap passes hands back its job id and keeps running, and the forwarding
    subagent waits it out and replies with its result.
-8. **Setup reports and changes nothing.** A setup command reports whether `copilot` is installed,
+9. **Setup reports and changes nothing.** A setup command reports whether `copilot` is installed,
    its version, whether it is signed in, and the Fusion tier. It installs nothing, signs in to
    nothing and changes no setting.
-9. **The subagent is told apart from the other two.** The forwarding subagent's description is
+10. **The subagent is told apart from the other two.** The forwarding subagent's description is
    distinct from the Codex and the Antigravity ones: it names Copilot and reviews, so a session
    routes between the three on purpose.
-10. **The plugin states its version.** The runtime's `--version` prints the version in the plugin's
+11. **The plugin states its version.** The runtime's `--version` prints the version in the plugin's
     manifest.
-11. **The runtime rule is hub ADR-014's.** The runtime is zero-dependency Node `.mjs`. Every process
+12. **The runtime rule is hub ADR-014's.** The runtime is zero-dependency Node `.mjs`. Every process
     is started as an executable and an argv array. No `shell: true`, no `exec` or `execSync`, and no
     shell script in the plugin. The plugin has no runtime dependency on `agentic-sdlc`.
-12. **The live proof is the item's graduation.** No suite in this repository calls the live service.
+13. **The live proof is the item's graduation.** No suite in this repository calls the live service.
     Graduation is a review of a hub document through the installed plugin, once on the router and
-    once on a pinned model, each result showing every value of clause 3. [hub, graduation]
+    once on a pinned model, each result showing every value of clause 4. [hub, graduation]
 
 ## Out of scope
 
@@ -130,7 +140,12 @@ identifier replaced.
   on a clean tree ends refused, and the stand-in records no start.
 - **Workspace untouched.** A fingerprint of tracked content, untracked and ignored files, HEAD, refs,
   index and stash taken before and after a review is equal. A stand-in that writes a file, makes a
-  commit or stages a change makes the job end failed, and its result names the change.
+  commit or stages a change makes the job end failed, and its result names the change. The same
+  holds for each directory the caller named.
+- **Further directories.** Each directory the caller names reaches the engine once, as its real
+  path, and no other directory outside the workspace does: the argv carries no `--allow-all-paths`
+  and drops the temp directory. A named path that is missing or is a file ends refused, and the
+  stand-in records no start. A follow-up naming no directory carries none.
 - **Provenance of each value.** The session id, record location, model, tier, credits and tokens in
   a result equal the replayed engine output. A replay that omits one shows it as unreported.
 - **Default model.** A review naming no model starts the engine with `--model fusion` and no
@@ -165,6 +180,7 @@ identifier replaced.
 - **Probes before the spec**, each a cheap run: the names of the reading tools ADR-001's review leg
   keeps visible; whether a resumed session's cap counts the session's earlier spend; whether the
   usage file of a resumed run reports that run's spend or the session's; how the engine best
-  receives the git context ADR-001's runtime collects.
+  receives the git context ADR-001's runtime collects; that a run reads a file in a named directory
+  and is refused a file outside the workspace and the named set.
 - **Fixture capture costs credits.** Recording the replayed shapes needs one real run on the router
   at `max` and one on a pinned model. That spend is the operator's call at the spec step.
