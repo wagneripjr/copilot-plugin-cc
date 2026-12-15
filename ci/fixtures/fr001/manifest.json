@@ -80,6 +80,10 @@
       "stdout": "fr001-signed-in-unknown-model.jsonl",
       "stderr": "fr001-signed-in-unknown-model.err",
       "exit": 1
+    },
+    "fr001-sibling-subagent-descriptions": {
+      "shows": "the forwarding subagents of the Codex and the Antigravity plugins as those plugins publish them: each one's plugin name, version, agent name and frontmatter description",
+      "file": "fr001-sibling-subagent-descriptions.json"
     }
   }
 }

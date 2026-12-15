@@ -1,0 +1,14 @@
+{
+  "codex": {
+    "plugin": "codex",
+    "version": "1.1.1",
+    "agent": "codex-rescue",
+    "description": "Proactively use when Claude Code is stuck, wants a second implementation or diagnosis pass, needs a deeper root-cause investigation, or should hand a substantial coding task to Codex through the shared runtime"
+  },
+  "antigravity": {
+    "plugin": "agy",
+    "version": "0.5.0",
+    "agent": "agy-delegate",
+    "description": "Hands a review or a coding task to Antigravity (agy), a second engine with its own model, through the agy plugin runtime, and returns the runtime's report unchanged. Use when a second lens from Antigravity is wanted."
+  }
+}
