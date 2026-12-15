@@ -1,7 +1,7 @@
 {
   "engine": "copilot 1.0.127",
   "workspace": "a synthetic repository, shown as /workspace/repo",
-  "sanitized": "machine paths become /workspace/repo, /home/user/.copilot or /redacted/pathN; session, event and call ids become placeholders; opaque model blobs become REDACTED-OPAQUE-N; the engine's installed-skill list becomes one example skill",
+  "sanitized": "machine paths become /workspace/repo, /home/user/.copilot or /redacted/pathN; session, event and call ids become placeholders; opaque model blobs become REDACTED-OPAQUE-N; the engine's installed-skill list becomes one example skill; a user-level instruction file's path becomes .rules/RULES.md",
   "captures": {
     "fr001-fusion-max": {
       "shows": "Fusion at tier max: the routing events and the result",
@@ -29,7 +29,7 @@
       "exit": 1
     },
     "fr001-pinned": {
-      "shows": "a run on a pinned model",
+      "shows": "a run on a pinned model, text output",
       "stdout": "fr001-pinned.out",
       "usage": "fr001-pinned-usage.json"
     },
@@ -41,6 +41,39 @@
     "fr001-config-signed-in": {
       "shows": "$COPILOT_HOME/config.json of a signed-in engine, its comment lines kept",
       "file": "fr001-config-signed-in.json"
+    },
+    "fr001-pinned-review": {
+      "shows": "a review in plan mode on the pinned model gpt-6-luna under ADR-001's tool rules: --mode plan, --available-tools view rg glob, --deny-tool shell write memory url, --disallow-temp-dir, --max-ai-credits 30, the git context in the prompt argument; the run ends with the final answer, the workspace fingerprint is unchanged, no file is written, and a read outside the workspace is refused",
+      "stdout": "fr001-pinned-review.jsonl",
+      "usage": "fr001-pinned-review-usage.json",
+      "sessionEvents": "fr001-pinned-review-session-events.jsonl",
+      "sessionWorkspace": "fr001-pinned-review-workspace.yaml",
+      "exit": 0
+    },
+    "fr001-version": {
+      "shows": "copilot --version",
+      "stdout": "fr001-version.out",
+      "exit": 0
+    },
+    "fr001-fusion-tier": {
+      "shows": "copilot config fusionTier with the tier set to max",
+      "stdout": "fr001-fusion-tier.out",
+      "exit": 0
+    },
+    "fr001-fusion-tier-unset": {
+      "shows": "copilot config fusionTier in a fresh Copilot home, no tier set: no output",
+      "stdout": "fr001-fusion-tier-unset.out",
+      "exit": 1
+    },
+    "fr001-config-fresh-home": {
+      "shows": "$COPILOT_HOME/config.json of a fresh Copilot home after one run; the engine signed in through credentials outside that home, so the file names no user although the run was signed in",
+      "file": "fr001-config-fresh-home.json"
+    },
+    "fr001-not-signed-in": {
+      "shows": "copilot -p with --output-format json and HOME and COPILOT_HOME both empty: refused before any model call, premiumRequests 0",
+      "stdout": "fr001-not-signed-in.jsonl",
+      "stderr": "fr001-not-signed-in.err",
+      "exit": 1
     }
   }
 }
