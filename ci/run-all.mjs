@@ -26,4 +26,6 @@ for (const suite of suites) {
 }
 
 console.log(`=== RUN-ALL: ${passed} passed, ${failed} failed ===`);
-process.exit(failed > 0 || suites.length === 0 ? 1 : 0);
+const ok = failed === 0 && suites.length > 0;
+console.log(ok ? 'ALL SUITES PASSED' : `SOME SUITES FAILED (${failed})`);
+process.exit(ok ? 0 : 1);
