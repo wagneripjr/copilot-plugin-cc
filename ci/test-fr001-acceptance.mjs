@@ -1,4 +1,4 @@
-//status: Draft
+//status: Approved
 // sdlc-proves: FR-001
 import { runFeatures } from './lib/feature-runner.mjs';
 import { SCENARIO_TIMEOUT_MS } from './lib/fr001-driver-contract.mjs';

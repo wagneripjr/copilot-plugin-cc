@@ -1,4 +1,4 @@
-#status: Draft
+#status: Approved
 @FR-001
 Feature: FR-001 The Copilot plugin reports its setup and version, is told apart, and keeps the runtime rule
   Setup reports what it finds and changes nothing. It learns whether Copilot is signed in from the

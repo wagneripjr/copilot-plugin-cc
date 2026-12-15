@@ -1,4 +1,4 @@
-//status: Draft
+//status: Approved
 export const DRIVER_MODULES = Object.freeze({
   review: Object.freeze({ path: 'ci/drivers/fr001-review-driver.mjs', factory: 'createReviewDriver' }),
   pluginSource: Object.freeze({ path: 'ci/drivers/fr001-plugin-source-driver.mjs', factory: 'createPluginSourceDriver' }),

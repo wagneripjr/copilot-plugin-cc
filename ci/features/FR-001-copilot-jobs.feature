@@ -1,4 +1,4 @@
-#status: Draft
+#status: Approved
 @FR-001
 Feature: FR-001 A Copilot review is a tracked job that can be read later, followed up and waited out
   Every review is a job whose record is kept outside the workspace and ends in one terminal state:

@@ -1,4 +1,4 @@
-#status: Draft
+#status: Approved
 @FR-001
 Feature: FR-001 A review delegated to Copilot returns the engine's findings and changes nothing
   A Claude Code session hands a review to GitHub Copilot through the plugin. It gets back the

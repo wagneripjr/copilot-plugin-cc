@@ -1,4 +1,4 @@
-//status: Draft
+//status: Approved
 // sdlc-proves: FR-001
 import { runFeatures } from './lib/feature-runner.mjs';
 import { FR001_FEATURES, REPO_ROOT, SPAWN_FREE, createWorld } from './lib/fr001-dsl.mjs';
