@@ -74,6 +74,12 @@
       "stdout": "fr001-not-signed-in.jsonl",
       "stderr": "fr001-not-signed-in.err",
       "exit": 1
+    },
+    "fr001-signed-in-unknown-model": {
+      "shows": "the same call as fr001-not-signed-in on a signed-in engine, --model no-such-model: a session.error naming the model, no model call, premiumRequests 0, empty stderr",
+      "stdout": "fr001-signed-in-unknown-model.jsonl",
+      "stderr": "fr001-signed-in-unknown-model.err",
+      "exit": 1
     }
   }
 }
