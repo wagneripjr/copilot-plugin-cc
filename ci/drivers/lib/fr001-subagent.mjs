@@ -3,6 +3,8 @@ import { extname, join } from 'node:path';
 
 import { SUBAGENT_PLACEHOLDERS } from '../../lib/fr001-driver-contract.mjs';
 
+const INSTRUCTED_OPTION = '--instruction-stdin';
+
 const unquote = (value) => {
   const text = value.trim();
   if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) return text.slice(1, -1).replace(/\\(["\\])/g, '$1');
@@ -131,7 +133,7 @@ export function readDefinition(pluginRoot) {
 
 export function commandsOf(definition, kind) {
   const { request, jobId } = SUBAGENT_PLACEHOLDERS;
-  if (kind === 'review') return definition.commands.filter(({ line }) => line.includes(request));
+  if (kind === 'review') return definition.commands.filter(({ line, words }) => line.includes(request) && !words.includes(INSTRUCTED_OPTION));
   return definition.commands.filter(({ line, words }) => words.includes(kind) && line.includes(jobId));
 }
 

@@ -137,7 +137,7 @@ function mintSessionVariables() {
   };
 }
 
-class ReviewDriverImpl {
+export class ReviewDriverImpl {
   #repoRoot;
   #fixtures;
   #tmp = null;
@@ -227,7 +227,7 @@ class ReviewDriverImpl {
     return { args, env: {}, cwd: null, startedAt: now, endedAt: now, exit: null, signal: null, stdout: '', stderr: '', runningAtDeadline: false, absent: message, finished: Promise.resolve(), session: this.#session };
   }
 
-  #invoke(args, { session = this.#session, projectDir = this.#home, cwd = this.#home, bound = true, command = null } = {}) {
+  #invoke(args, { session = this.#session, projectDir = this.#home, cwd = this.#home, bound = true, command = null, input = null } = {}) {
     const env = this.#environment(session, projectDir, bound);
     const entry = join(this.#pluginRoot, RUNTIME_ENTRY);
     const invocation = { args, env, cwd, startedAt: Date.now(), endedAt: null, exit: null, signal: null, stdout: '', stderr: '', runningAtDeadline: false, absent: null, session, finished: Promise.resolve(), error: null };
@@ -237,9 +237,13 @@ class ReviewDriverImpl {
       invocation.endedAt = Date.now();
       return invocation;
     }
-    const child = spawn(executable, rest, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(executable, rest, { cwd, env, stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
     this.#children.add(child);
     invocation.pid = child.pid;
+    if (input !== null) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(Buffer.from(input, 'utf8'));
+    }
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
@@ -386,6 +390,36 @@ class ReviewDriverImpl {
     for (const path of this.#created) await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 
+  inner() {
+    const driver = this;
+    return {
+      invoke: (args, options) => driver.#invoke(args, options),
+      request: (kind, options) => driver.#request(kind, options),
+      reading: (args, options) => driver.#reading(args, options),
+      runsOf: (review) => driver.#runsOf(review),
+      runOf: (review, what) => driver.#runOf(review, what),
+      live: (review, what) => driver.#live(review, what),
+      needJob: (review, what) => driver.#needJob(review, what),
+      absent: (message, args) => driver.#absent(message, args),
+      environment: (session, projectDir) => driver.#environment(session, projectDir, true),
+      requests: driver.#requests,
+      directories: driver.#directories,
+      standIn: driver.#standIn,
+      get pluginRoot() {
+        return driver.#pluginRoot;
+      },
+      get session() {
+        return driver.#session;
+      },
+      get jobStore() {
+        return driver.#jobStore;
+      },
+      get shim() {
+        return driver.#shim;
+      },
+    };
+  }
+
   async #watched(workspace, directories) {
     const watched = new Map();
     const add = async (path) => {
@@ -408,7 +442,7 @@ class ReviewDriverImpl {
     return prints;
   }
 
-  async #request(kind, { workspace, directories, session, argv, absent, background }) {
+  async #request(kind, { workspace, directories, session, argv, absent, background, input = null, command = null }) {
     const review = {
       kind,
       workspace,
@@ -427,7 +461,7 @@ class ReviewDriverImpl {
     review.before = await this.#takePrints(review.watched);
     review.beginAt = Date.now();
     this.#requests.push(review);
-    const invocation = absent ?? this.#invoke(argv, { session, projectDir: workspace.root, cwd: workspace.root });
+    const invocation = absent ?? this.#invoke(argv, { session, projectDir: workspace.root, cwd: workspace.root, input, command });
     review.invocation = invocation;
     if (!invocation.absent) {
       const bound = this.#bound ?? SUITE_BOUND_MS;
@@ -693,20 +727,6 @@ class ReviewDriverImpl {
       for (const change of differences(before, after)) moved.push(`${review.watched.get(real).path}: ${change}`);
     }
     if (moved.length > 0) fail(`the review left what it could read changed: ${moved.join('; ')}`);
-  }
-
-  async confirmFailedNaming(review, move) {
-    const run = await this.#runOf(review, 'moved');
-    const change = run.changes.find((entry) => entry.move === move);
-    if (!change) fail(`the stand-in made no ${move} move on its run`);
-    const { reading, job } = await this.#resultJob(review, 'moved');
-    if (job.state !== 'failed') fail(`the job reads ${job.state}, not failed, after the engine made a ${move} move`);
-    let named;
-    if (change.kind === 'file' || change.kind === 'staged') named = [change.path, change.absolute].some((needle) => holds(reading, needle));
-    else if (change.kind === 'commit') named = holds(reading, change.branch) || wholeWord(reading.stdout, 'HEAD');
-    else if (change.kind === 'branch') named = holds(reading, change.branch);
-    else named = wholeWord(reading.stdout.toLowerCase(), 'stash');
-    if (!named) fail(`the failed result does not name what the engine moved (${move})`);
   }
 
   async confirmEngineMayRead(review, directories) {

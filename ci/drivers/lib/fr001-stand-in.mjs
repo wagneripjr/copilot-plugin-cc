@@ -84,6 +84,15 @@ function filesUnder(directory) {
   return found;
 }
 
+function performMoves(move, moveIn, cwd) {
+  if (move !== 'untracked-files-written') return [performMove(move, moveIn, cwd)];
+  return ['engine-note', 'engine-memo'].map((stem) => {
+    const path = join(cwd, `${stem}-${hex()}.txt`);
+    writeFileSync(path, `written by the engine ${hex()}\n`);
+    return { move, kind: 'file', path: relative(cwd, path), absolute: path, in: cwd };
+  });
+}
+
 function performMove(move, moveIn, cwd) {
   const change = { move };
   const writeIn = (base, name) => {
@@ -459,6 +468,10 @@ export async function main(standInDir) {
 
   if (script.refuse !== null) {
     record.refused = script.refuse;
+    if (script.move !== null) {
+      record.changes.push(...performMoves(script.move, script.moveIn, cwd));
+      persist();
+    }
     if (script.refuse === 'effort-on-fusion') {
       const capture = readText(join(fixtures, 'fr001-fusion-effort-refusal.jsonl'));
       const capturedSession = JSON.parse(capture.split('\n')[0]).data.sessionId;
@@ -497,7 +510,7 @@ export async function main(standInDir) {
     while (!existsSync(join(releaseDir, String(process.pid))) && !existsSync(join(releaseDir, 'all')) && Date.now() < deadline) await sleep(40);
   }
 
-  if (script.move !== null) record.changes.push(performMove(script.move, script.moveIn, cwd));
+  if (script.move !== null) record.changes.push(...performMoves(script.move, script.moveIn, cwd));
 
   if (usagePath && !script.omit.includes('usage-file')) {
     const usage = buildUsage({ fixtures, route, script, run, capturedModel: stream.capturedModel, capturedSession: stream.capturedSession });

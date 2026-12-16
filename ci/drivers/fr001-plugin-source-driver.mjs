@@ -50,7 +50,7 @@ function specifiersOf(source) {
   return { found, computed: computedDynamic + computedRequire };
 }
 
-class PluginSourceDriverImpl {
+export class PluginSourceDriverImpl {
   #pluginRoot;
   #fixtures;
 
