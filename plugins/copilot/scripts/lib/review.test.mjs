@@ -209,6 +209,14 @@ test('a review with --instruction-stdin puts the caller\'s instruction under its
   assert.deepEqual(reads, [0]);
 });
 
+test('a review whose instruction is empty or holds a NUL is refused before git, a job or an engine exists', async () => {
+  for (const [text, pattern] of [['', /empty/], ['\n', /empty/], ['a\0b\n', /NUL/]]) {
+    const deps = harness();
+    await assert.rejects(run(['--instruction-stdin'], deps, source, async () => text), (error) => error.message.includes('--instruction-stdin') && pattern.test(error.message));
+    assert.equal(deps.calls.create.length + deps.calls.start.length + deps.calls.collect.length, 0);
+  }
+});
+
 test('a review without --instruction-stdin never reads standard input', async () => {
   const deps = harness();
   await run([], deps, source, async () => {

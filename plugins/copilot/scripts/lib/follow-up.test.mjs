@@ -96,6 +96,17 @@ test('a follow-up with --instruction-stdin appends the caller\'s instruction und
     assert.deepEqual(valuesOf(instructed.argv, '--resume'), [SESSION]);
   }));
 
+test('a follow-up whose instruction is empty or holds a NUL is refused before a job or an engine exists', () =>
+  withStore(async ({ root, earlierJob, calls, follow }) => {
+    earlierJob();
+    const jobsBefore = readdirSync(join(root, 'jobs')).length;
+    for (const [text, pattern] of [['', /empty/], ['\n', /empty/], ['a\0b\n', /NUL/]]) {
+      await assert.rejects(follow(['--session', SESSION, '--instruction-stdin'], undefined, async () => text), (error) => error.message.includes('--instruction-stdin') && pattern.test(error.message));
+    }
+    assert.equal(calls.start.length, 0);
+    assert.equal(readdirSync(join(root, 'jobs')).length, jobsBefore);
+  }));
+
 test('a follow-up without --instruction-stdin never reads standard input', () =>
   withStore(async ({ earlierJob, calls, follow }) => {
     earlierJob();

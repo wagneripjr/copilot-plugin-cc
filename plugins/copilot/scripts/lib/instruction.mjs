@@ -8,7 +8,10 @@ async function readStandardInput() {
 
 export async function readInstruction(read = readStandardInput) {
   const text = await read();
-  return text.endsWith('\n') ? text.slice(0, -1) : text;
+  const instruction = text.endsWith('\n') ? text.slice(0, -1) : text;
+  if (instruction === '') throw new Error('--instruction-stdin received an empty instruction: standard input held no text; write the instruction on standard input or leave the option out');
+  if (instruction.includes('\0')) throw new Error('--instruction-stdin received an instruction holding a NUL character, which no process argument can carry; remove it');
+  return instruction;
 }
 
 export function instructionBlock(instruction) {
