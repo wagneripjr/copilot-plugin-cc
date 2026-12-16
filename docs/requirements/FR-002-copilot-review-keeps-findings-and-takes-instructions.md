@@ -1,7 +1,7 @@
 ---
 id: FR-002
 type: Requirement
-status: Approved
+status: Done
 title: "FR-002: A Copilot review keeps what it found when its tree moves, and takes the caller's instruction"
 description: A review after which the workspace or a named directory differs ends succeeded with its findings and its whole report and a warning naming what differs, and a review or follow-up request may carry the caller's instruction, which reaches the engine whole and changes nothing else of the run.
 derives-from: [hub:R-168]
