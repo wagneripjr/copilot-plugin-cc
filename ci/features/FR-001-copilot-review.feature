@@ -1,4 +1,4 @@
-#status: Approved
+#status: Draft
 @FR-001
 Feature: FR-001 A review delegated to Copilot returns the engine's findings and changes nothing
   A Claude Code session hands a review to GitHub Copilot through the plugin. It gets back the
@@ -56,37 +56,6 @@ Feature: FR-001 A review delegated to Copilot returns the engine's findings and 
       And the caller lets the review read a sibling repository
       When a review of the uncommitted changes is requested
       Then the workspace and the sibling repository are as they were before the review
-
-    # sdlc-scenario: A review after which the workspace moved ends failed and names what moved
-    Scenario Outline: A review after which the workspace moved ends failed and names what moved
-      Given a workspace
-      And the engine will <move the workspace> during the review
-      When a review of the uncommitted changes is requested
-      Then the review ends failed, naming <what moved>
-
-      Examples:
-        | move the workspace         | what moved       |
-        | change a committed file    | that file        |
-        | write a new untracked file | that file        |
-        | write a file git ignores   | that file        |
-        | make a commit              | the moved branch |
-        | move the second branch     | that branch      |
-        | stage a change             | the staged file  |
-        | drop the stash entry       | the stash        |
-
-    # sdlc-scenario: A review after which a directory it was let read moved ends failed and names what moved
-    Scenario Outline: A review after which a directory it was let read moved ends failed and names what moved
-      Given a workspace
-      And the caller lets the review read <a directory>
-      And the engine will <change it> during the review
-      When a review of the uncommitted changes is requested
-      Then the review ends failed, naming that file
-
-      Examples:
-        | a directory               | change it                                 |
-        | a sibling repository      | write a new file in that directory        |
-        | a plain sibling directory | write a new file in that directory        |
-        | a plain sibling directory | change a file's content in that directory |
 
   Rule: Outside its workspace, a review reads only the directories the caller names
 

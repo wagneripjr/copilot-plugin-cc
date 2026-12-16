@@ -1,4 +1,4 @@
-//status: Approved
+//status: Draft
 import { randomBytes, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -123,14 +123,6 @@ const TARGET_NAMED = Object.freeze({
   'two named files': 'named-files',
 });
 
-const MOVE_NAMED = Object.freeze({
-  'that file': ['committed-file-changed', 'untracked-file-written', 'ignored-file-written', 'directory-file-written', 'directory-file-changed'],
-  'the moved branch': ['commit-made'],
-  'that branch': ['second-branch-moved'],
-  'the staged file': ['change-staged'],
-  'the stash': ['stash-dropped'],
-});
-
 const VALUE_NAMED = Object.freeze({
   session: 'session',
   'the session id': 'session',
@@ -175,7 +167,6 @@ export const VOCABULARY = Object.freeze({
   reviewAsks: [...Object.keys(REVIEW_ASKS), STATED_CAP.source],
   followUpAsks: [...Object.keys(FOLLOW_UP_ASKS), STATED_CAP.source],
   targets: Object.keys(TARGET_NAMED),
-  moved: Object.keys(MOVE_NAMED),
   values: Object.keys(VALUE_NAMED),
   counts: Object.keys(COUNT_NAMED),
   letRead: Object.keys(LET_READ),
@@ -204,7 +195,6 @@ export class ReviewDsl {
   #letRead = [];
   #letReadPhrase = null;
   #readByCurrent = { phrase: null, directories: [] };
-  #plantedMove = null;
   #refusedPath = null;
   #current = null;
   #earlier = null;
@@ -272,7 +262,6 @@ export class ReviewDsl {
     const marker = mint('review');
     const pending = this.#pending;
     this.#pending = {};
-    this.#plantedMove = pending.move ?? null;
     return {
       route,
       finalAnswer: mintedFinalAnswer(marker),
@@ -339,6 +328,14 @@ export class ReviewDsl {
     if (engineWill) this.engineWill(engineWill);
     const review = await this.requestReview(phrase);
     await this.#driver.awaitReviewEnd(review);
+    this.#earlier = review;
+    return review;
+  }
+
+  async foregroundReviewFinished(phrase) {
+    if (this.#askedFor(phrase, REVIEW_ASKS).background) throw new InstrumentError(`a review ${phrase} does not run in the foreground, so its request exiting does not finish it`);
+    if (this.#workspaces.length === 0) await this.workspace();
+    const review = await this.requestReview(phrase);
     this.#earlier = review;
     return review;
   }
@@ -473,12 +470,6 @@ export class ReviewDsl {
 
   confirmReadableUnchanged() {
     return this.#driver.confirmReadableUnchanged(this.#review());
-  }
-
-  confirmFailedNaming(phrase) {
-    const accepted = lookup(MOVE_NAMED, phrase, 'thing moved');
-    if (!accepted.includes(this.#plantedMove)) throw new InstrumentError(`"${phrase}" does not name what the engine was told to move (${this.#plantedMove})`);
-    return this.#driver.confirmFailedNaming(this.#review(), this.#plantedMove);
   }
 
   confirmEngineMayReadNothingOutside() {

@@ -1,0 +1,204 @@
+#status: Draft
+[
+  {
+    "term": "review"
+  },
+  {
+    "term": "workspace"
+  },
+  {
+    "term": "uncommitted-changes"
+  },
+  {
+    "term": "base-ref"
+  },
+  {
+    "term": "engine"
+  },
+  {
+    "term": "stand-in-engine"
+  },
+  {
+    "term": "final-answer"
+  },
+  {
+    "term": "findings"
+  },
+  {
+    "term": "job"
+  },
+  {
+    "term": "job-state"
+  },
+  {
+    "term": "status"
+  },
+  {
+    "term": "result"
+  },
+  {
+    "term": "finished-review"
+  },
+  {
+    "term": "follow-up"
+  },
+  {
+    "term": "copilot-session"
+  },
+  {
+    "term": "credit-cap"
+  },
+  {
+    "term": "minimum-cap"
+  },
+  {
+    "term": "model"
+  },
+  {
+    "term": "effort"
+  },
+  {
+    "term": "fusion"
+  },
+  {
+    "term": "router"
+  },
+  {
+    "term": "tier"
+  },
+  {
+    "term": "credits"
+  },
+  {
+    "term": "tokens"
+  },
+  {
+    "term": "session-record"
+  },
+  {
+    "term": "record-location"
+  },
+  {
+    "term": "running-totals"
+  },
+  {
+    "term": "further-directory"
+  },
+  {
+    "term": "sibling-repository"
+  },
+  {
+    "term": "plain-sibling-directory"
+  },
+  {
+    "term": "workspace-fingerprint"
+  },
+  {
+    "term": "committed-file"
+  },
+  {
+    "term": "untracked-file"
+  },
+  {
+    "term": "ignored-file"
+  },
+  {
+    "term": "second-branch"
+  },
+  {
+    "term": "staged-change"
+  },
+  {
+    "term": "stash"
+  },
+  {
+    "term": "commit"
+  },
+  {
+    "term": "engine-environment"
+  },
+  {
+    "term": "engine-refusal"
+  },
+  {
+    "term": "stated-bound"
+  },
+  {
+    "term": "forwarding-subagent"
+  },
+  {
+    "term": "subagent-definition"
+  },
+  {
+    "term": "subagent-tools"
+  },
+  {
+    "term": "subagent-reply"
+  },
+  {
+    "term": "runtime"
+  },
+  {
+    "term": "runtime-help"
+  },
+  {
+    "term": "runtime-output"
+  },
+  {
+    "term": "shell"
+  },
+  {
+    "term": "moved-tree"
+  },
+  {
+    "term": "warning"
+  },
+  {
+    "term": "git-state"
+  },
+  {
+    "term": "git-index"
+  },
+  {
+    "term": "job-form"
+  },
+  {
+    "term": "own-output"
+  },
+  {
+    "term": "text-form"
+  },
+  {
+    "term": "machine-readable-form"
+  },
+  {
+    "term": "caller-instruction"
+  },
+  {
+    "term": "instruction-heading"
+  },
+  {
+    "term": "empty-instruction"
+  },
+  {
+    "term": "instruction-command"
+  },
+  {
+    "term": "delimiter"
+  },
+  {
+    "term": "prompt"
+  },
+  {
+    "term": "bash-tool"
+  },
+  {
+    "term": "runtime-command"
+  },
+  {
+    "term": "command-option"
+  },
+  {
+    "term": "graduation-run"
+  }
+]

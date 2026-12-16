@@ -1,4 +1,4 @@
-//status: Approved
+//status: Draft
 import { Given, Then, When } from './feature-runner.mjs';
 import { countNamed } from './fr001-dsl.mjs';
 
@@ -43,7 +43,6 @@ export const reviewSteps = Object.freeze([
   Then(/^the review is refused, naming that path$/, (dsl) => dsl.confirmRefusedNamingPath()),
   Then(/^no engine was started$/, (dsl) => dsl.confirmNoEngineStarted()),
   Then(/^the workspace and the sibling repository are as they were before the review$/, (dsl) => dsl.confirmReadableUnchanged()),
-  Then(/^the review ends failed, naming (.+)$/, (dsl, phrase) => dsl.confirmFailedNaming(phrase)),
   Then(/^the engine may read nothing outside the workspace$/, (dsl) => dsl.confirmEngineMayReadNothingOutside()),
   Then(/^the engine may read nothing outside the workspace but (.+)$/, (dsl, phrase) => dsl.confirmEngineMayReadOnly(phrase)),
   Then(/^the engine may read that sibling repository by its real path, named once$/, (dsl) => dsl.confirmEngineMayReadLinkedOnce()),

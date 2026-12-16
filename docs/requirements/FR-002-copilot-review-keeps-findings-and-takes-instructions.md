@@ -7,6 +7,7 @@ description: A review after which the workspace or a named directory differs end
 derives-from: [hub:R-168]
 amends: [FR-001]
 adrs: [hub:ADR-014, ADR-001]
+specs: [ci/features/FR-002-*.feature, ci/test-fr002-*.mjs]
 ---
 # FR-002: A Copilot review keeps what it found when its tree moves, and takes the caller's instruction
 
