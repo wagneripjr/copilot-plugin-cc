@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -162,22 +163,64 @@ test('a failed run stores no report', () =>
     assert.equal('report' in readJob({ root, id: job.id }), false);
   }));
 
-test('an engine that exits zero after writing a file in the workspace ends the job failed, naming that file and storing no findings or report', () =>
-  withJob({ engine: 'require("node:fs").writeFileSync("engine-note.txt", "x"); process.stdout.write(JSON.stringify({ type: "assistant.message", data: { content: "ok", phase: "final_answer" } }) + "\\n");' }, async ({ job, root, source }) => {
+const ANSWERING = 'process.stdout.write(JSON.stringify({ type: "assistant.message", data: { content: "ok", phase: "final_answer" } }) + "\\n");';
+
+test('an engine that exits zero after writing a file in the workspace ends the job succeeded, keeping its findings and report and warning with the fingerprint entries', () =>
+  withJob({ engine: `require("node:fs").writeFileSync("engine-note.txt", "x"); ${ANSWERING}` }, async ({ job, root, source }) => {
     await runWorker({ jobId: job.id, source });
     const read = readJob({ root, id: job.id });
-    assert.equal(read.state, 'failed');
-    assert.match(read.error, /engine-note\.txt/);
+    assert.equal(read.state, 'succeeded');
     assert.equal(read.exitCode, 0);
-    assert.equal('findings' in read, false);
-    assert.equal('report' in read, false);
+    assert.equal(read.findings, 'ok');
+    assert.equal(typeof read.report, 'object');
+    assert.deepEqual(read.warnings, ['engine-note.txt was added']);
+    assert.equal('error' in read, false);
   }));
 
-test('an engine that leaves the workspace as it found it ends the job succeeded', () =>
+const GIT_IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.test', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+
+function inRepository(base) {
+  const workspace = join(base, 'workspace');
+  const git = (...args) => execFileSync('git', args, { cwd: workspace, env: { PATH: process.env.PATH, ...GIT_IDENTITY } });
+  git('init', '-q', '-b', 'master');
+  git('commit', '-q', '--allow-empty', '-m', 'first');
+  return {};
+}
+
+test('an engine that moves a branch in a repository workspace ends the job succeeded, warning with the branch entry', () =>
+  withJob({ engine: `const fs = require("node:fs"); fs.copyFileSync(".git/refs/heads/master", ".git/refs/heads/second"); ${ANSWERING}`, request: inRepository }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source: { ...source, PATH: `${source.PATH}:${process.env.PATH}` } });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'succeeded');
+    assert.equal(read.findings, 'ok');
+    assert.deepEqual(read.warnings, ['branch second added']);
+  }));
+
+test('an engine that leaves the workspace as it found it ends the job succeeded and stores no warnings key', () =>
   withJob({ engine: 'process.stdout.write("{}\\n");' }, async ({ job, root, source, workspace }) => {
     writeFileSync(join(workspace, 'kept.txt'), 'kept');
     await runWorker({ jobId: job.id, source });
-    assert.equal(readJob({ root, id: job.id }).state, 'succeeded');
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'succeeded');
+    assert.equal('warnings' in read, false);
+  }));
+
+test('an engine that exits non-zero after writing a file in the workspace still ends the job failed with its own message and no warnings', () =>
+  withJob({ engine: 'require("node:fs").writeFileSync("engine-note.txt", "x"); process.stderr.write("Error: refused\\n"); process.exitCode = 1;' }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.equal(read.error, 'Error: refused');
+    assert.equal('warnings' in read, false);
+  }));
+
+test('a workspace that cannot be read after the review ends the job failed with no warnings', () =>
+  withJob({ engine: `require("node:fs").rmSync(process.cwd(), { recursive: true, force: true }); ${ANSWERING}` }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'failed');
+    assert.match(read.error, /could not be read after the review/);
+    assert.equal('warnings' in read, false);
   }));
 
 test('a workspace that cannot be read before the review ends the job failed and never starts the engine', () =>
@@ -198,22 +241,21 @@ function namingDirectory(base) {
   return { argv: ['-p', 'x', '--add-dir', directory], directories: [directory] };
 }
 
-test('an engine that writes a file in a directory it was let read ends the job failed, naming that directory and that file', () =>
+test('an engine that writes a file in a directory it was let read ends the job succeeded, warning with the directory-prefixed entry', () =>
   withJob({ engine: WRITING_INTO_DIRECTORY, request: namingDirectory }, async ({ job, root, source }) => {
     await runWorker({ jobId: job.id, source });
     const read = readJob({ root, id: job.id });
-    assert.equal(read.state, 'failed');
-    assert.match(read.error, /sibling/);
-    assert.match(read.error, /engine-added\.txt/);
-    assert.equal('report' in read, false);
+    assert.equal(read.state, 'succeeded');
+    assert.equal(typeof read.report, 'object');
+    assert.deepEqual(read.warnings, [`${readRequest({ root, id: job.id }).directories[0]}: engine-added.txt was added`]);
   }));
 
-test('an engine that changes a file in a directory it was let read ends the job failed, naming that file', () =>
+test('an engine that changes a file in a directory it was let read ends the job succeeded, warning with the directory-prefixed entry', () =>
   withJob({ engine: 'const { join } = require("node:path"); const directory = process.argv[process.argv.indexOf("--add-dir") + 1]; require("node:fs").appendFileSync(join(directory, "kept.txt"), "more"); process.stdout.write("{}\\n");', request: namingDirectory }, async ({ job, root, source }) => {
     await runWorker({ jobId: job.id, source });
     const read = readJob({ root, id: job.id });
-    assert.equal(read.state, 'failed');
-    assert.match(read.error, /kept\.txt/);
+    assert.equal(read.state, 'succeeded');
+    assert.deepEqual(read.warnings, [`${readRequest({ root, id: job.id }).directories[0]}: kept.txt was changed`]);
   }));
 
 test('an engine that leaves every directory it was let read as it found them ends the job succeeded', () =>

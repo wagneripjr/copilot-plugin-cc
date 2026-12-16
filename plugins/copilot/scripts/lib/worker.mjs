@@ -105,13 +105,12 @@ export async function runWorker({ jobId, source, workerPid }) {
         } catch (error) {
           return finish({ state: 'failed', exitCode, error: error.message });
         }
-        if (moved.length > 0) return finish({ state: 'failed', exitCode, error: `the review changed what it must leave as it was: ${moved.join('; ')}` });
         const streamText = readStream(streamPath);
         const findings = readFinalAnswer(streamText);
         const reported = readEngineReport({ streamText, usagePath, workspace: request.cwd, source });
         const sessionTotals = { credits: reported.credits, tokens: reported.tokens };
         const report = request.resume ? { ...reported, ...spendSince(sessionTotals, earlierTotals(root, request.resume)) } : reported;
-        return finish({ state: 'succeeded', exitCode, report, sessionTotals, ...(findings === null ? {} : { findings }) });
+        return finish({ state: 'succeeded', exitCode, report, sessionTotals, ...(findings === null ? {} : { findings }), ...(moved.length === 0 ? {} : { warnings: moved }) });
       }
       const reason = stderr.trim() || (signal ? `copilot was ended by ${signal}` : `copilot exited ${exitCode}`);
       return finish({ state: 'failed', exitCode, error: reason });

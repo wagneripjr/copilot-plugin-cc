@@ -155,3 +155,23 @@ test('a running or failed job shows no report lines', () =>
     assert.equal(runResult({ args: [failed.id], source, cwd: workspace }), `job: ${failed.id}\nstate: failed\nerror: x\n`);
     assert.equal('model' in JSON.parse(runResult({ args: [failed.id, '--json'], source, cwd: workspace })), false);
   }));
+
+test('--json carries a succeeded job warnings as the one warnings array, in result and in status, and no warning key', () =>
+  withStore(({ make, source, workspace }) => {
+    const warnings = ['docs/notes.md was changed', 'HEAD moved'];
+    const job = make(workspace, { state: 'succeeded', findings: 'F', report: REPORT, warnings });
+    const result = JSON.parse(runResult({ args: [job.id, '--json'], source, cwd: workspace }));
+    assert.deepEqual(result.warnings, warnings);
+    assert.equal('warning' in result, false);
+    assert.deepEqual(JSON.parse(runStatus({ args: [job.id, '--json'], source, cwd: workspace })).warnings, warnings);
+    assert.deepEqual(JSON.parse(runStatus({ args: ['--json'], source, cwd: workspace })).jobs[0].warnings, warnings);
+  }));
+
+test('--json carries no warnings key for a job without warnings or with an empty list, and none for a job that did not succeed', () =>
+  withStore(({ make, source, workspace }) => {
+    for (const patch of [{ state: 'succeeded', findings: 'F' }, { state: 'succeeded', findings: 'F', warnings: [] }, { state: 'failed', error: 'x', warnings: ['a was added'] }, { warnings: ['a was added'] }]) {
+      const json = JSON.parse(runResult({ args: [make(workspace, patch).id, '--json'], source, cwd: workspace }));
+      assert.equal('warnings' in json, false);
+      assert.equal('warning' in json, false);
+    }
+  }));
