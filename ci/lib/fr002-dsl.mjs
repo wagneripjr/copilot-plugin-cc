@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 import { InstrumentError } from './feature-runner.mjs';
 import { PluginSourceDsl, REPO_ROOT, ReviewDsl, SPAWN_FREE } from './fr001-dsl.mjs';
-import { COMMAND_OPTIONS, DRIVER_MODULES, JOB_FORMS, PluginSourceDriver, ReviewDriver } from './fr002-driver-contract.mjs';
+import { COMMAND_OPTIONS, DRIVER_MODULES, JOB_FORMS, MOVES, PluginSourceDriver, ReviewDriver } from './fr002-driver-contract.mjs';
 
 export { REPO_ROOT, SPAWN_FREE };
 
@@ -38,6 +38,11 @@ const NO_TEXT = Object.freeze({
 
 const FOLLOW_UP_MOVES = Object.freeze({
   'write a new untracked file during the follow-up': 'write a new untracked file during the review',
+  'write two new untracked files during the follow-up': 'write two new untracked files during the review',
+});
+
+const FR002_MOVES = Object.freeze({
+  'write two new untracked files during the review': 'untracked-files-written',
 });
 
 const WARNING_NAMES = Object.freeze({
@@ -47,6 +52,7 @@ const WARNING_NAMES = Object.freeze({
   'that branch': Object.freeze(['second-branch-moved']),
   'the staged file and the index': Object.freeze(['change-staged']),
   'the stash': Object.freeze(['stash-dropped']),
+  'both files': Object.freeze(['untracked-files-written']),
 });
 
 const FORMS = Object.freeze({
@@ -60,6 +66,7 @@ const FORMS = Object.freeze({
 export const VOCABULARY = Object.freeze({
   noText: Object.keys(NO_TEXT),
   followUpMoves: Object.keys(FOLLOW_UP_MOVES),
+  fr002Moves: Object.keys(FR002_MOVES),
   warningNames: Object.keys(WARNING_NAMES),
   forms: Object.keys(FORMS),
   commands: Object.keys(COMMAND_OPTIONS),
@@ -89,6 +96,7 @@ async function loadDriver(module, contract) {
 
 class Requests {
   #instruction = null;
+  #planted = null;
   #script = null;
   #workspace = null;
   #help = null;
@@ -109,8 +117,18 @@ class Requests {
     return instruction;
   }
 
+  plant(move) {
+    if (!MOVES.includes(move)) throw new InstrumentError(`"${move}" is no move of the FR-002 contract`);
+    if (this.#planted !== null) throw new InstrumentError('the scenario plants a second move before a request carried the first');
+    this.#planted = move;
+  }
+
   programmed(script) {
-    this.#script = script;
+    const planted = this.#planted;
+    this.#planted = null;
+    if (planted !== null && script.move !== null) throw new InstrumentError(`the scenario plants ${planted} beside ${script.move}`);
+    this.#script = planted === null ? script : { ...script, move: planted, moveIn: null };
+    return this.#script;
   }
 
   madeWorkspace(workspace) {
@@ -172,8 +190,7 @@ function observed(driver, requests) {
       return workspace;
     },
     programEngine: async (script) => {
-      requests.programmed(script);
-      await driver.programEngine(script);
+      await driver.programEngine(requests.programmed(script));
     },
     requestReview: async (request) => {
       const instruction = requests.take();
@@ -210,7 +227,9 @@ export class Fr002ReviewDsl extends ReviewDsl {
   }
 
   engineWill(phrase) {
-    return super.engineWill(Object.hasOwn(FOLLOW_UP_MOVES, phrase) ? FOLLOW_UP_MOVES[phrase] : phrase);
+    const asked = Object.hasOwn(FOLLOW_UP_MOVES, phrase) ? FOLLOW_UP_MOVES[phrase] : phrase;
+    if (Object.hasOwn(FR002_MOVES, asked)) return this.#requests.plant(FR002_MOVES[asked]);
+    return super.engineWill(asked);
   }
 
   giveInstruction() {
@@ -223,7 +242,9 @@ export class Fr002ReviewDsl extends ReviewDsl {
 
   async finishedReviewWithoutInstruction(phrase) {
     this.#requests.requireNoInstruction('a finished review');
-    return this.foregroundReviewFinished(phrase);
+    const review = await this.foregroundReviewFinished(phrase);
+    await this.#driver.awaitRunEndIfHandedBack(review);
+    return review;
   }
 
   async finishedFollowUpWithoutInstruction(phrase) {
@@ -250,12 +271,12 @@ export class Fr002ReviewDsl extends ReviewDsl {
     return this.#driver.confirmSucceededWithWarning(entry.review, this.#moveNamed(entry, phrase));
   }
 
-  confirmFormCarriesWarning(formPhrase, phrase) {
+  confirmFormsCarrySameWarning(phrase) {
     const entry = this.#requests.latest();
-    return this.#driver.confirmFormCarriesWarning(entry.review, formNamed(formPhrase), this.#moveNamed(entry, phrase));
+    return this.#driver.confirmFormsCarrySameWarning(entry.review, this.#moveNamed(entry, phrase));
   }
 
-  confirmSucceededWithoutWarning(subject, formPhrase) {
+  confirmSucceededWithoutWarning(formPhrase, subject) {
     const entry = this.#requests.latest(subject);
     if (entry.move !== null) throw new InstrumentError('the scenario told the engine to move the tree, yet confirms no warning');
     return this.#driver.confirmFormCarriesNoWarning(entry.review, formNamed(formPhrase));

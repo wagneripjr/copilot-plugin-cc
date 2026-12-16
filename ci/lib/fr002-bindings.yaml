@@ -154,6 +154,9 @@
     "term": "warning"
   },
   {
+    "term": "job-report"
+  },
+  {
     "term": "git-state"
   },
   {
@@ -176,6 +179,9 @@
   },
   {
     "term": "instruction-heading"
+  },
+  {
+    "term": "released-plugin"
   },
   {
     "term": "empty-instruction"

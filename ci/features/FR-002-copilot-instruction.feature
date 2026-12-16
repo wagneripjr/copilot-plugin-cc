@@ -6,22 +6,23 @@ Feature: FR-002 A Copilot review or follow-up takes the caller's instruction and
   with the target exactly as the caller wrote it, whatever characters it holds. It reaches the engine
   under a heading of its own: in a review, after the runtime's request for findings only and before
   the target's git context; in a follow-up, after the follow-up's fixed text. The instruction changes
-  nothing else of how the engine starts, and a request without one starts the engine as it did before
-  instructions existed. An instruction with no text is refused before any engine starts. The caller
-  hands the instruction to the runtime on standard input, and the forwarding subagent passes it there
-  in a here-document whose delimiter is quoted and equals no line of the instruction. The forwarding
-  subagent hands an instruction through whole and writes nothing of its own into it, and the
-  runtime's help names every command and every option each takes.
+  nothing else of how the engine starts, and a request without one starts the engine as plugin 0.1.0
+  did. Plugin 0.1.0 is the release before instructions existed. An instruction with no text is refused
+  before any engine starts. The caller hands the instruction to the runtime on standard input, and the
+  forwarding subagent passes it there in a here-document whose delimiter is quoted and equals no line
+  of the instruction. The forwarding subagent hands an instruction through whole and writes nothing of
+  its own into it, and the runtime's help names every command and every option each takes.
 
   Copilot is FR-001's stand-in in every scenario, and it records the prompt, the arguments and the
-  environment it was started with. The caller's instruction is new on every run. It holds double and
-  single quotes, dollar signs before names, braces and parentheses, backticks, backslashes (one of
-  them ends a line), a tab, an empty line, leading and trailing spaces, and characters outside ASCII.
-  Scenarios tagged @spawn-free read the plugin as shipped and start nothing. The others start the
-  runtime directly, as FR-001's do, except "The forwarding subagent's command for a request with an
+  environment it was started with. A request stating a cap of 120 caps the credits its engine run may
+  spend at 120. The caller's instruction is new on every run. It holds double and single quotes,
+  dollar signs before names, braces and parentheses, backticks, backslashes (one of them ends a line),
+  a tab, an empty line, leading and trailing spaces, and characters outside ASCII. Scenarios
+  tagged @spawn-free read the plugin as shipped and start nothing. The others start the runtime
+  directly, as FR-001's do, except "The forwarding subagent's command for a request with an
   instruction hands it to the engine byte for byte", which runs the forwarding subagent's command
   through a shell, as its definition names it. No scenario starts Claude Code. The subagent's live
-  reply is proven by the hub's graduation run.
+  reply is proven outside this suite, by a run through the installed plugin.
 
   Rule: The engine receives the caller's instruction as the caller wrote it
 
@@ -41,13 +42,13 @@ Feature: FR-002 A Copilot review or follow-up takes the caller's instruction and
 
   Rule: The instruction is the one thing a request adds to how the engine starts
 
-    # sdlc-scenario: A review's instruction is the one thing it adds to how the engine starts
-    Scenario Outline: A review's instruction is the one thing it adds to how the engine starts
+    # sdlc-scenario: A review without the instruction starts the engine as plugin 0.1.0 did, and one with it adds only the caller's instruction under a heading of its own
+    Scenario Outline: A review without the instruction starts the engine as plugin 0.1.0 did, and one with it adds only the caller's instruction under a heading of its own
       Given a workspace
       And a finished review <request> that carried no instruction
       And the caller's instruction holds quotes, a dollar sign, backticks, backslashes and line breaks
       When a review <request> is requested
-      Then the engine started as it did for the review without the instruction, but for the caller's instruction under a heading of its own
+      Then both reviews started the engine as plugin 0.1.0 did, the one with the caller's instruction apart from that instruction under a heading of its own
 
       Examples:
         | request                         |
@@ -56,13 +57,13 @@ Feature: FR-002 A Copilot review or follow-up takes the caller's instruction and
         | naming a model and an effort    |
         | stating a cap of 120            |
 
-    # sdlc-scenario: A follow-up's instruction is the one thing it adds to how the resumed engine starts
-    Scenario: A follow-up's instruction is the one thing it adds to how the resumed engine starts
+    # sdlc-scenario: A follow-up without the instruction starts the resumed engine as plugin 0.1.0 did, and one with it adds only the caller's instruction under a heading of its own
+    Scenario: A follow-up without the instruction starts the resumed engine as plugin 0.1.0 did, and one with it adds only the caller's instruction under a heading of its own
       Given a finished review
       And a finished follow-up on that review's Copilot session that carried no instruction
       And the caller's instruction holds quotes, a dollar sign, backticks, backslashes and line breaks
       When a follow-up on that review's Copilot session is requested
-      Then the engine started as it did for the follow-up without the instruction, but for the caller's instruction under a heading of its own
+      Then both follow-ups started the engine as plugin 0.1.0 did, the one with the caller's instruction apart from that instruction under a heading of its own
 
     # sdlc-scenario: A review carrying the caller's instruction may read outside its workspace only the directory the caller names
     Scenario: A review carrying the caller's instruction may read outside its workspace only the directory the caller names
@@ -120,7 +121,7 @@ Feature: FR-002 A Copilot review or follow-up takes the caller's instruction and
     Scenario: The forwarding subagent's command for a request with an instruction hands it to the engine byte for byte
       Given a workspace
       And the caller's instruction holds quotes, a dollar sign, backticks, backslashes and line breaks
-      When the forwarding subagent's command for a request with an instruction is run as its Bash tool runs a command
+      When the forwarding subagent's command for a request with an instruction is run through a shell, as its Bash tool would run it
       Then the engine was handed the caller's instruction as the caller wrote it, byte for byte
 
   Rule: The runtime's help names its commands
