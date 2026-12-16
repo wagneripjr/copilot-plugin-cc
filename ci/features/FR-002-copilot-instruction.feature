@@ -5,7 +5,7 @@ Feature: FR-002 A Copilot review or follow-up takes the caller's instruction and
   or follow-up request may carry that instruction, text the caller writes, and the engine receives it
   with the target exactly as the caller wrote it, whatever characters it holds. It reaches the engine
   under a heading of its own: in a review, after the runtime's request for findings only and before
-  the target's git context; in a follow-up, after the follow-up's fixed text. The instruction changes
+  the target's context; in a follow-up, after the follow-up's fixed text. The instruction changes
   nothing else of how the engine starts, and a request without one starts the engine as plugin 0.1.0
   did. Plugin 0.1.0 is the release before instructions existed. An instruction with no text is refused
   before any engine starts. The caller hands the instruction to the runtime on standard input, and the
@@ -54,6 +54,7 @@ Feature: FR-002 A Copilot review or follow-up takes the caller's instruction and
         | request                         |
         | of the uncommitted changes      |
         | of the changes since a base ref |
+        | of two named files              |
         | naming a model and an effort    |
         | stating a cap of 120            |
 
