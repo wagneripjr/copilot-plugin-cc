@@ -1,4 +1,4 @@
-//status: Draft
+//status: Approved
 import {
   MOVES as FR001_MOVES,
   PluginSourceDriver as FR001_PLUGIN_SOURCE_DRIVER,
