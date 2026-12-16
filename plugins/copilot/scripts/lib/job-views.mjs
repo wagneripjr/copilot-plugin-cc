@@ -32,12 +32,21 @@ function reportLines(job) {
   }).join('');
 }
 
+function warningsOf(job) {
+  return job.state === 'succeeded' && Array.isArray(job.warnings) ? job.warnings : [];
+}
+
+function warningLines(job) {
+  const warnings = warningsOf(job);
+  return warnings.length === 0 ? '' : `warnings:\n${warnings.map((entry) => `${entry}\n`).join('')}`;
+}
+
 function summaryOf(job) {
   const summary = { id: job.id, state: job.state };
   const report = reportOf(job);
   if (report !== null) for (const name of REPORT_NAMES) summary[name] = report[name] ?? UNREPORTED;
   if (job.state === 'succeeded' && typeof job.findings === 'string') summary.findings = job.findings;
-  if (job.state === 'succeeded' && Array.isArray(job.warnings) && job.warnings.length > 0) summary.warnings = job.warnings;
+  if (warningsOf(job).length > 0) summary.warnings = job.warnings;
   if (job.state === 'failed' && job.error !== undefined) summary.error = job.error;
   summary.createdAt = job.createdAt;
   return summary;
@@ -46,7 +55,7 @@ function summaryOf(job) {
 export function formatJob(job) {
   const head = `job: ${job.id}\nstate: ${job.state}\n`;
   if (job.state === 'succeeded') {
-    const lines = `${head}${reportLines(job)}`;
+    const lines = `${head}${reportLines(job)}${warningLines(job)}`;
     return typeof job.findings === 'string' ? `${lines}${job.findings}` : `${lines}findings: ${UNREPORTED}\n`;
   }
   if (job.state === 'failed') return `${head}error: ${job.error ?? UNREPORTED}\n`;
