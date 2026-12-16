@@ -6,9 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A Claude Code plugin that makes the GitHub Copilot CLI (`copilot`) a review delegation target beside
 Codex and Antigravity. A session hands a review to `copilot` through this plugin and gets back a
-tracked, resumable job that reports its session, model, tier, credits and tokens. The repository is
-at the requirement stage: no runtime code exists yet. The contract and acceptance checks are in
-FR-001, and the shape decisions are in ADR-001. Read both before designing anything.
+tracked, resumable job that reports its session, model, tier, credits and tokens. FR-001 shipped the
+plugin as 0.1.0, and FR-002 amends its clause 2 and adds the caller's instruction. The contracts and
+acceptance checks are in the requirements, and the shape decisions are in ADR-001. Read them before
+designing anything.
 
 The Codex and the Antigravity plugins are **models, never bases**. Re-derive their engine-neutral
 shapes (tracked jobs, background worker, status, result, cancel, bounded wait, forwarding subagent)
@@ -24,8 +25,11 @@ and copy nothing from them.
   git.
 - **Outside the workspace, a review reads only what the caller names.** Each directory the caller
   names goes to the engine once as `--add-dir <real path>`, and the fingerprint covers it too.
-- **A review changes nothing.** A before-and-after workspace fingerprint, read with
-  `GIT_OPTIONAL_LOCKS=0`, fails a job whose workspace moved.
+- **A moved tree is a warning.** A before-and-after workspace fingerprint, read with
+  `GIT_OPTIONAL_LOCKS=0`, gives a job whose workspace moved a warning naming what differs, and the
+  job keeps its findings and report. The read-only tool set is what keeps the engine from writing.
+- **The caller's instruction arrives on standard input** (`--instruction-stdin`) and goes into the
+  prompt as written. It changes nothing else of the run.
 - **No model named means `--model fusion` and no effort.** The plugin never sets the Fusion tier or
   any other Copilot setting. Every run carries `--max-ai-credits`.
 - **The engine's environment is an allowlist.** No Claude session variable and no token variable

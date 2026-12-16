@@ -3,7 +3,7 @@ id: ADR-001
 type: ADR
 status: Accepted
 title: "ADR-001: One headless copilot process per turn, with a review leg whose tools the run fixes"
-description: The plugin starts one prompt-mode copilot process per turn with no server, fixes the review leg's tools on the command line instead of trusting saved permissions, collects git context itself, opens only the directories the caller names, proves the workspace and those directories unchanged by a before-and-after fingerprint, and reads every reported value from the engine's own output.
+description: The plugin starts one prompt-mode copilot process per turn with no server, fixes the review leg's tools on the command line instead of trusting saved permissions, collects git context itself, opens only the directories the caller names, checks the workspace and those directories by a before-and-after fingerprint and warns when they moved, hands the caller's instruction to the engine from standard input, and reads every reported value from the engine's own output.
 date: 2026-12-15
 tags:
   - runtime
@@ -17,7 +17,8 @@ superseded_by: null
 
 **Accepted**. Drafted with FR-001 from the hub's measurement for hub R-168 and from this
 repository's reading of the `copilot` 1.0.127 help, and accepted with FR-001's approval on
-2026-12-15.
+2026-12-15. Amended for FR-002 on 2026-12-16: decision 4 warns where it failed, decision 3's prompt
+carries the caller's instruction, and decision 13 says how the instruction arrives.
 
 ## Context
 
@@ -57,12 +58,21 @@ Four facts shape the review leg:
 3. **The runtime collects the git context.** The engine runs no git. The runtime reads the target
    itself: status, the uncommitted diff, or the diff against the named base. It hands that to the
    engine in the prompt argument, since `copilot -p` does not read standard input, and the engine
-   reads files with its reading tools.
-4. **A fingerprint proves the workspace unchanged.** Before and after a review, the runtime records
+   reads files with its reading tools. A caller's instruction goes in the same argument, after the
+   runtime's own request for findings only and before the git context, under a line that names it
+   as the caller's, and as the caller wrote it. A follow-up's prompt carries it after its fixed
+   text the same way. With no instruction, the prompt is the one FR-001 shipped.
+4. **A fingerprint checks the workspace, and a difference is a warning.** Before and after a review, the runtime records
    tracked content, untracked and ignored files, HEAD, refs, index and stash. It reads git with
    `GIT_OPTIONAL_LOCKS=0`, so the reading itself never rewrites the index. It records every named
    directory the same way, and a named directory outside git by every file's path and content hash.
-   When the two differ the job ends failed and names the difference.
+   When the two differ after an engine run that ended without error, the job ends succeeded with
+   its findings and report, and carries a warning that names each difference, the paths of a named
+   directory under that directory, past a fixed count stating how many more there are. The job
+   record keeps the warning, and every view that prints the job prints it, text and JSON. The
+   fingerprint cannot tell the engine's write from another process's, so it reports and never
+   judges. An engine run that ended in error ends failed whatever the tree reads, and a fingerprint
+   that cannot be taken before or after ends the job failed.
 5. **A further directory is added with `--add-dir`, and nothing else is.** The caller names each
    directory with the plugin's repeatable `--add-dir <directory>`. The runtime resolves each to its
    real path, refuses the job before any engine starts when one is missing or is not a directory,
@@ -102,13 +112,21 @@ Four facts shape the review leg:
     runtime's default bound is 100 seconds, below Claude Code's default Bash timeout of 120 seconds
     with headroom to spare, so the hand-back reaches the subagent whatever timeout its Bash call
     asks for.
+13. **The caller's instruction arrives on standard input.** `review` and `follow-up` take
+    `--instruction-stdin`, and only then does the runtime read standard input, whole, as UTF-8.
+    It removes one trailing line break, the one a here-document adds, and takes the rest as the
+    instruction. An instruction left empty is refused before any engine starts, as is one holding
+    a NUL character, which no process argument can carry. The forwarding subagent passes an
+    instruction in a here-document whose delimiter is quoted, so the shell its Bash call runs in
+    expands nothing in it, and picks a delimiter that no line of the instruction equals.
 
 ## Consequences
 
 ### Positive
 
 - **POS-001**: The review leg's safety does not depend on the operator's saved permissions or on
-  plan mode holding. It holds through what the run passes and what the fingerprint checks.
+  plan mode holding. It holds through what the run passes, and the fingerprint shows any write
+  that happened anyway.
 - **POS-002**: Every interface used was measured headless or read from the installed help, and
   none needs a long-lived process.
 - **POS-003**: Hooks and the engine see no Claude session variable, so a delegated run cannot reach
@@ -128,8 +146,8 @@ Four facts shape the review leg:
 - **NEG-004**: The operator's own user-level instructions and hooks reach every review, and a
   review does not switch them off. A `sessionStart` hook receives the whole prompt, git context
   included. An instruction can send the model after a file outside the workspace, which the
-  engine's path check refuses, and a hook that writes the workspace fails the review through
-  decision 4 instead of being prevented.
+  engine's path check refuses, and a hook that writes the workspace draws decision 4's warning
+  instead of being prevented.
 - **NEG-005**: Fingerprinting ignored files costs time in a large tree, and each named directory
   adds its own.
 - **NEG-006**: The engine's `--add-dir` also loads the directory's `.github/skills` and
@@ -145,6 +163,10 @@ Four facts shape the review leg:
 - **NEG-010**: Known ceiling. A job whose detached worker was killed, by a crash or a reboot, reads
   running for ever, because nothing checks that the worker's process is alive. This is accepted
   until a scenario or an incident needs a liveness check.
+- **NEG-011**: Nothing fails a review whose engine did write. Decision 2's tool set is what keeps
+  the engine from writing, and decision 4's warning is what shows a write that happened anyway.
+- **NEG-012**: The caller's instruction travels in the prompt argument with the git context, so
+  NEG-008's argument limit counts it too.
 
 ## Alternatives Considered
 
@@ -209,6 +231,23 @@ matter and a probe shows the rule confines every reading tool.
 **Rejected because**: It opens every path on the machine, the Copilot home and the plugin's job
 store included, which FR-001 clause 3 forbids.
 
+### Alternative 9: Keep failing a review whose tree moved
+
+**Description**: Leave decision 4 as FR-001 shipped it, failing the job on any difference.
+
+**Rejected because**: The operator ruled that nothing a review found or spent is dropped because the
+tree moved. The fingerprint cannot tell the engine's write from another process's, and on a
+workstation that runs several sessions a tree moves for reasons a review has no part in.
+
+### Alternative 10: Take the instruction as an option value
+
+**Description**: `--instruction <text>`, the text in the argument that follows it.
+
+**Rejected because**: The forwarding subagent's Bash call runs in a shell, which expands dollar
+signs and backticks and consumes quotes in an argument unless the subagent escapes each one, and the
+runtime's option reader refuses a value that starts with `--`. A here-document with a quoted
+delimiter on standard input carries the text as written with no escaping.
+
 ## Implementation Notes
 
 - Probed on 1.0.127 before the spec: the reading tools are `view`, `rg` and `glob`; `copilot -p`
@@ -223,3 +262,4 @@ store included, which FR-001 clause 3 forbids.
 
 - hub R-168 (roadmap item), hub ADR-014 (runtime rule)
 - FR-001
+- FR-002
