@@ -153,7 +153,6 @@ export class ReviewDriverImpl {
   #bound = null;
   #session = null;
   #requests = [];
-  #setups = [];
   #workspaces = new WeakMap();
   #directories = new WeakMap();
   #closed = false;

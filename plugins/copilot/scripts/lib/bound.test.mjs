@@ -21,6 +21,36 @@ test('a bound that is not a positive whole number is refused, naming the variabl
   }
 });
 
+const COMMAND_OPTIONS = {
+  setup: ['json'],
+  review: ['uncommitted', 'base', 'file', 'add-dir', 'model', 'effort', 'cap', 'background', 'instruction-stdin'],
+  status: ['json'],
+  result: ['json'],
+  cancel: [],
+  'follow-up': ['session', 'add-dir', 'cap', 'background', 'instruction-stdin'],
+};
+
+function optionsOf(line) {
+  return line.match(/(?<![\w-])--[a-z][a-z-]*(?![\w-])/g) ?? [];
+}
+
+test('the help names each command on a line of its own, with every option the command takes', () => {
+  const lines = helpText().split('\n');
+  for (const [command, options] of Object.entries(COMMAND_OPTIONS)) {
+    const line = lines.find((candidate) => candidate.trim().split(/\s+/)[0] === command);
+    assert.ok(line, `a line names ${command}`);
+    assert.deepEqual(optionsOf(line).sort(), options.map((option) => `--${option}`).sort(), `${command} options`);
+  }
+});
+
+test('the help lists the commands before its Options and Environment sections', () => {
+  const lines = helpText().split('\n');
+  const last = Math.max(...Object.keys(COMMAND_OPTIONS).map((command) => lines.findIndex((line) => line.trim().split(/\s+/)[0] === command)));
+  assert.ok(last > 0, 'the commands are listed');
+  assert.ok(last < lines.indexOf('Options:'));
+  assert.ok(last < lines.indexOf('Environment:'));
+});
+
 test('the help names the variable on one line that states both figures', () => {
   const line = helpText().split('\n').find((candidate) => candidate.includes('COPILOT_PLUGIN_BOUND_MS'));
   assert.ok(line, 'a line names the variable');

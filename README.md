@@ -34,10 +34,10 @@ subagent runs it for you: hand it a review request and it replies with the runti
 | Command | What it does |
 | --- | --- |
 | `setup [--json]` | Reports Copilot installed, its version, sign-in state and Fusion tier. |
-| `review [--uncommitted \| --base <ref> \| --file <path>] [--add-dir <dir>] [--model <name>] [--effort <level>] [--cap <credits>] [--background]` | Reviews the target and returns the engine's final answer. Defaults to uncommitted changes. |
+| `review [--uncommitted \| --base <ref> \| --file <path>] [--add-dir <dir>] [--model <name>] [--effort <level>] [--cap <credits>] [--background] [--instruction-stdin]` | Reviews the target and returns the engine's final answer. Defaults to uncommitted changes. |
 | `status [<job-id>] [--json]` | Reads one job's state, or lists this workspace's jobs. |
 | `result [<job-id>] [--json]` | Reads a finished job's findings, session, model, tier, credits and tokens. |
-| `follow-up --session <session-id> [--add-dir <dir>] [--cap <credits>] [--background]` | Resumes a named Copilot session as a job of its own. |
+| `follow-up --session <session-id> [--add-dir <dir>] [--cap <credits>] [--background] [--instruction-stdin]` | Resumes a named Copilot session as a job of its own. |
 | `cancel <job-id>` | Ends the engine and the worker the job recorded; the job reads cancelled. |
 | `--version` | Prints the plugin version. |
 
@@ -45,11 +45,22 @@ A foreground review waits up to a bound, 100 seconds by default and set in milli
 `COPILOT_PLUGIN_BOUND_MS`. A review still running then is handed back as a job, and `status` and
 `result` read it.
 
+`--instruction-stdin` on `review` and `follow-up` reads the caller's instruction from standard input and
+puts it in the prompt as written, under its own heading. An instruction with no text, or with a NUL
+character, is refused before any job or engine exists. In a shell, pass it through a quoted here-document:
+
+```bash
+node plugins/copilot/scripts/copilot-companion.mjs review --uncommitted --instruction-stdin <<'INSTRUCTION'
+Focus on error handling in the retry loop.
+INSTRUCTION
+```
+
 ## Guarantees
 
 - One `copilot -p` process per turn and no server. A follow-up resumes with `--resume <session-id>`.
 - A review is read-only: plan mode, reading tools only, shell, write, memory and URL denied. The
-  workspace is fingerprinted before and after, and a job whose workspace moved fails.
+  workspace is fingerprinted before and after, and a job whose workspace moved keeps its findings
+  and report and carries a warning naming what differs, shown by `result` and `status` too.
 - Outside the workspace, a review reads only the directories the caller names with `--add-dir`.
 - With no model named, the run uses `--model fusion` and no effort. Every run carries a credit cap.
 - The engine's environment is an allowlist: no Claude session variable and no token reaches it.
