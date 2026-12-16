@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseFollowUpArgs, runFollowUp } from './follow-up.mjs';
@@ -11,13 +11,19 @@ const OTHER_SESSION = '99999999-2222-4333-8444-555555555555';
 const valuesOf = (argv, flag) => argv.flatMap((token, i) => (token === flag ? [argv[i + 1]] : []));
 
 test('a follow-up names its session, and takes a cap, a background flag and directories as a review does', () => {
-  assert.deepEqual(parseFollowUpArgs(['--session', SESSION]), { session: SESSION, cap: null, directories: [], background: false });
+  assert.deepEqual(parseFollowUpArgs(['--session', SESSION]), { session: SESSION, cap: null, directories: [], background: false, instruction: false });
   assert.deepEqual(parseFollowUpArgs(['--background', '--session', SESSION, '--cap', '120', '--add-dir', 'a', '--add-dir', 'b']), {
     session: SESSION,
     cap: '120',
     directories: ['a', 'b'],
     background: true,
+    instruction: false,
   });
+});
+
+test('a follow-up takes --instruction-stdin as a flag with no value, in any position', () => {
+  assert.equal(parseFollowUpArgs(['--session', SESSION, '--instruction-stdin']).instruction, true);
+  assert.equal(parseFollowUpArgs(['--instruction-stdin', '--session', SESSION, '--cap', '9']).instruction, true);
 });
 
 test('a follow-up naming no session, a session that is no id, or an option it does not know is refused in plain words', () => {
@@ -47,7 +53,7 @@ async function withStore(run, { read = ({ id }) => ({ id, state: 'succeeded', en
     read,
     pollMs: 2,
   };
-  const follow = (args, environment = source) => runFollowUp({ args, source: environment, cwd: workspace, ...deps });
+  const follow = (args, environment = source, readStdin) => runFollowUp({ args, source: environment, cwd: workspace, ...(readStdin ? { readStdin } : {}), ...deps });
   try {
     await run({ root, source, workspace, earlierJob, calls, follow });
   } finally {
@@ -76,6 +82,39 @@ test('a follow-up carries the cap its caller states or 300, never the earlier jo
     const capOf = async (args) => valuesOf(readRequest({ root, id: (await follow(args)).match(/^job: (\S+)$/m)[1] }).argv, '--max-ai-credits');
     assert.deepEqual(await capOf(['--session', SESSION]), ['300']);
     assert.deepEqual(await capOf(['--session', SESSION, '--cap', '120']), ['120']);
+  }));
+
+test('a follow-up with --instruction-stdin appends the caller\'s instruction under its own heading after the fixed prompt and changes nothing else', () =>
+  withStore(async ({ root, earlierJob, follow }) => {
+    earlierJob();
+    const requestOf = async (args, readStdin) => readRequest({ root, id: (await follow(args, undefined, readStdin)).match(/^job: (\S+)$/m)[1] });
+    const plain = await requestOf(['--session', SESSION]);
+    const instructed = await requestOf(['--session', SESSION, '--instruction-stdin'], async () => 'look at the cache  \n\nand the TTL  \n');
+    const at = plain.argv.indexOf('-p') + 1;
+    assert.equal(instructed.argv[at], `${plain.argv[at]}\n\nCaller's instruction:\nlook at the cache  \n\nand the TTL  \n`);
+    assert.deepEqual(instructed.argv.filter((_, i) => i !== at), plain.argv.filter((_, i) => i !== at));
+    assert.deepEqual(valuesOf(instructed.argv, '--resume'), [SESSION]);
+  }));
+
+test('a follow-up without --instruction-stdin never reads standard input', () =>
+  withStore(async ({ earlierJob, calls, follow }) => {
+    earlierJob();
+    await follow(['--session', SESSION], undefined, async () => {
+      throw new Error('standard input was read');
+    });
+    assert.equal(calls.start.length, 1);
+  }));
+
+test('a follow-up reads its instruction before the directories, the store or a worker are touched', () =>
+  withStore(async ({ root, calls, follow }) => {
+    await assert.rejects(
+      follow(['--session', SESSION, '--instruction-stdin', '--add-dir', join(root, 'missing')], undefined, async () => {
+        throw new Error('read first');
+      }),
+      /read first/,
+    );
+    assert.equal(calls.start.length, 0);
+    assert.equal(existsSync(join(root, 'jobs')), false);
   }));
 
 test('a follow-up naming no directory carries none, and one naming a directory carries its real path once', () =>

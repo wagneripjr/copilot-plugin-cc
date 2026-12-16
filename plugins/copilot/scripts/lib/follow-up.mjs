@@ -2,6 +2,7 @@ import { boundFromEnvironment } from './bound.mjs';
 import { resolveDirectories } from './directories.mjs';
 import { buildEngineArgv } from './engine-argv.mjs';
 import { createJob, readJob, readRequest, storeRoot } from './job-store.mjs';
+import { instructionBlock, readInstruction } from './instruction.mjs';
 import { jobsOf } from './job-views.mjs';
 import { handBack } from './review.mjs';
 import { startWorker } from './worker.mjs';
@@ -17,11 +18,15 @@ function valueOf(args, i) {
 }
 
 export function parseFollowUpArgs(args) {
-  const parsed = { session: null, cap: null, directories: [], background: false };
+  const parsed = { session: null, cap: null, directories: [], background: false, instruction: false };
   for (let i = 0; i < args.length; i += 1) {
     const flag = args[i];
     if (flag === '--background') {
       parsed.background = true;
+      continue;
+    }
+    if (flag === '--instruction-stdin') {
+      parsed.instruction = true;
       continue;
     }
     if (flag === '--session') parsed.session = valueOf(args, i);
@@ -40,13 +45,18 @@ function previousJobOf({ root, cwd, session }) {
   return found?.id ?? null;
 }
 
-export async function runFollowUp({ args, source, cwd, create = createJob, start = startWorker, read = readJob, pollMs = POLL_MS }) {
-  const { session, cap, directories: named, background } = parseFollowUpArgs(args);
+function promptFor(instruction) {
+  return instruction === null ? PROMPT : `${PROMPT}\n\n${instructionBlock(instruction)}`;
+}
+
+export async function runFollowUp({ args, source, cwd, create = createJob, start = startWorker, read = readJob, pollMs = POLL_MS, readStdin }) {
+  const { session, cap, directories: named, background, instruction: hasInstruction } = parseFollowUpArgs(args);
+  const instruction = hasInstruction ? await readInstruction(readStdin) : null;
   const boundMs = boundFromEnvironment(source);
   const root = storeRoot(source);
   const directories = resolveDirectories(named, cwd);
   const resume = { session, previousJobId: previousJobOf({ root, cwd, session }) };
-  const argv = buildEngineArgv({ prompt: PROMPT, model: null, effort: null, cap, directories, resume: session });
+  const argv = buildEngineArgv({ prompt: promptFor(instruction), model: null, effort: null, cap, directories, resume: session });
   const job = create({ root, workspace: cwd, request: { argv, cwd, directories, resume } });
   start({ jobId: job.id, source });
   return handBack({ root, jobId: job.id, background, boundMs, readJob: read, pollMs });
