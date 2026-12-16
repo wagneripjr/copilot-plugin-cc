@@ -18,7 +18,9 @@ superseded_by: null
 **Accepted**. Drafted with FR-001 from the hub's measurement for hub R-168 and from this
 repository's reading of the `copilot` 1.0.127 help, and accepted with FR-001's approval on
 2026-12-15. Amended for FR-002 on 2026-12-16: decision 4 warns where it failed, decision 3's prompt
-carries the caller's instruction, and decision 13 says how the instruction arrives.
+carries the caller's instruction, and decision 13 says how the instruction arrives. Amended again
+the same day, after FR-002's spec review: decision 4 fixes the warning's entries to the
+fingerprint's own difference lines, so every view can be checked entry for entry.
 
 ## Context
 
@@ -67,9 +69,16 @@ Four facts shape the review leg:
    `GIT_OPTIONAL_LOCKS=0`, so the reading itself never rewrites the index. It records every named
    directory the same way, and a named directory outside git by every file's path and content hash.
    When the two differ after an engine run that ended without error, the job ends succeeded with
-   its findings and report, and carries a warning that names each difference, the paths of a named
-   directory under that directory, past a fixed count stating how many more there are. The job
-   record keeps the warning, and every view that prints the job prints it, text and JSON. The
+   its findings and report, and carries a warning. The warning is the fingerprint's own list of
+   differences, one entry per difference, worded as the fingerprint module writes them:
+   `<path> was added`, `was removed` or `was changed`; `<path> staged entry added`, `removed` or
+   `changed`; `HEAD moved`; `branch <name> added`, `removed` or `changed`, and `ref <name> …` the same
+   way; `stash changed`; and `the git directory appeared or disappeared`. Past the fixed count in one
+   place, `MAX_LISTED` in `plugins/copilot/scripts/lib/fingerprint.mjs`, the list ends with one
+   `and <N> more`. A named directory's entries carry the prefix
+   `<directory>: `. The job record keeps that list. Every JSON view carries it as one array of those
+   strings, and every text view prints them one per line under a warning label. Nothing else is
+   added to an entry, so a reader compares whole entries instead of reading prose. The
    fingerprint cannot tell the engine's write from another process's, so it reports and never
    judges. An engine run that ended in error ends failed whatever the tree reads, and a fingerprint
    that cannot be taken before or after ends the job failed.
