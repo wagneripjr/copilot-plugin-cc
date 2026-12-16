@@ -14,6 +14,18 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/copilot-companion.mjs" review <request>
 
 Reply with the stdout of that call unchanged.
 
+When the request carries an instruction from the caller, start the review with this command instead, in the same single Bash call.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/copilot-companion.mjs" review <request> --instruction-stdin <<'<delimiter>'
+<instruction>
+<delimiter>
+```
+
+Paste the caller's instruction whole in place of the body line, without shortening, escaping or rephrasing it, and write nothing of your own into it.
+
+Choose the delimiter so that it differs from every line of the caller's instruction, and write that same word on the opening line and on the closing line.
+
 When a foreground review outlasts its bound, the runtime hands it back and prints one line naming the job.
 
 ```text
