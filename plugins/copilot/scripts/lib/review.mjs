@@ -3,6 +3,7 @@ import { parseReviewArgs } from './cli-args.mjs';
 import { resolveDirectories } from './directories.mjs';
 import { buildEngineArgv } from './engine-argv.mjs';
 import { collectGitContext } from './git-context.mjs';
+import { instructionBlock, readInstruction } from './instruction.mjs';
 import { formatJob } from './job-views.mjs';
 import { createJob, readJob, storeRoot } from './job-store.mjs';
 import { startWorker, stillRunningLine } from './worker.mjs';
@@ -26,11 +27,12 @@ function contextLines({ target }, context) {
   return ['git status:', context.status, 'git diff against HEAD:', context.diff];
 }
 
-function promptFor(request, context) {
+function promptFor(request, context, instruction) {
   return [
     `${OPENING[request.target.kind](request.target)} Report findings only; change nothing.`,
     'Read the files you need with your reading tools.',
     '',
+    ...(instruction === null ? [] : [instructionBlock(instruction)]),
     ...contextLines(request, context),
   ].join('\n');
 }
@@ -54,8 +56,9 @@ export async function handBack({ root, jobId, background, boundMs, readJob: read
   }
 }
 
-export async function runReview({ args, source, cwd, collect = collectGitContext, create = createJob, start = startWorker, read = readJob, pollMs = POLL_MS }) {
+export async function runReview({ args, source, cwd, collect = collectGitContext, create = createJob, start = startWorker, read = readJob, pollMs = POLL_MS, readStdin }) {
   const request = parseReviewArgs(args);
+  const instruction = request.instruction ? await readInstruction(readStdin) : null;
   const boundMs = boundFromEnvironment(source);
   const root = storeRoot(source);
   const directories = resolveDirectories(request.directories, cwd);
@@ -63,7 +66,7 @@ export async function runReview({ args, source, cwd, collect = collectGitContext
   if (request.target.kind === 'uncommitted' && context.status.trim() === '') {
     throw new Error('nothing to review: the working tree has no uncommitted changes; name a base ref with --base or files with --file');
   }
-  const argv = buildEngineArgv({ prompt: promptFor(request, context), ...request, directories });
+  const argv = buildEngineArgv({ prompt: promptFor(request, context, instruction),...request, directories });
   const job = create({ root, workspace: cwd, request: { argv, cwd, directories } });
   start({ jobId: job.id, source });
   return handBack({ root, jobId: job.id, background: request.background, boundMs, readJob: read, pollMs });

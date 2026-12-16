@@ -7,7 +7,7 @@ function valueOf(args, i) {
 }
 
 export function parseReviewArgs(args) {
-  const parsed = { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, directories: [], background: false };
+  const parsed = { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, directories: [], background: false, instruction: false };
   let targetFlags = 0;
   const named = (target) => {
     targetFlags += 1;
@@ -24,6 +24,10 @@ export function parseReviewArgs(args) {
     }
     if (flag === '--background') {
       parsed.background = true;
+      continue;
+    }
+    if (flag === '--instruction-stdin') {
+      parsed.instruction = true;
       continue;
     }
     if (flag === '--base') {

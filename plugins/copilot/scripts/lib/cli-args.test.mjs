@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { parseReviewArgs } from './cli-args.mjs';
 
 test('no flag names the uncommitted changes, with no model, effort or cap', () => {
-  assert.deepEqual(parseReviewArgs([]), { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, directories: [], background: false });
+  assert.deepEqual(parseReviewArgs([]), { target: { kind: 'uncommitted' }, model: null, effort: null, cap: null, directories: [], background: false, instruction: false });
+});
+
+test('--instruction-stdin is a flag that takes no value and does not name a target', () => {
+  assert.equal(parseReviewArgs(['--instruction-stdin']).instruction, true);
+  const parsed = parseReviewArgs(['--instruction-stdin', '--base', 'release-1']);
+  assert.equal(parsed.instruction, true);
+  assert.deepEqual(parsed.target, { kind: 'base-ref', ref: 'release-1' });
 });
 
 test('--uncommitted names the uncommitted changes explicitly', () => {

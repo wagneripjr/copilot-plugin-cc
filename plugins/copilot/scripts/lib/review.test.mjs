@@ -32,7 +32,7 @@ function harness({ context = CONTEXT, states = [SUCCEEDED] } = {}) {
 }
 
 const source = { PATH: '/bin', HOME: '/h', COPILOT_PLUGIN_BOUND_MS: '5000', CLAUDE_PLUGIN_DATA: '/data' };
-const run = (args, deps, environment = source) => runReview({ args, source: environment, cwd: '/w', ...deps });
+const run = (args, deps, environment = source, readStdin) => runReview({ args, source: environment, cwd: '/w', ...(readStdin ? { readStdin } : {}), ...deps });
 const promptOf = (call) => call.request.argv[call.request.argv.indexOf('-p') + 1];
 
 test('a review makes one job in the store, handed the status and the diff in the engine prompt, and starts its worker', async () => {
@@ -187,6 +187,34 @@ test('a review naming no directory records none and gives the engine none', asyn
   await run([], deps);
   assert.deepEqual(addedIn(deps.calls.create[0].request.argv), []);
   assert.deepEqual(deps.calls.create[0].request.directories, []);
+});
+
+test('a review with --instruction-stdin puts the caller\'s instruction under its own heading at the start of the context and changes nothing else', async () => {
+  const plain = harness();
+  await run([], plain);
+  const instructed = harness();
+  const reads = [];
+  const readStdin = async () => {
+    reads.push(instructed.calls.collect.length);
+    return 'check the cache  \n\nand the TTL  \n';
+  };
+  await run(['--instruction-stdin'], instructed, source, readStdin);
+  const without = plain.calls.create[0].request.argv;
+  const withIt = instructed.calls.create[0].request.argv;
+  const at = without.indexOf('-p') + 1;
+  const lines = without[at].split('\n');
+  const expected = [...lines.slice(0, 3), "Caller's instruction:", 'check the cache  \n\nand the TTL  ', '', ...lines.slice(3)].join('\n');
+  assert.equal(withIt[at], expected);
+  assert.deepEqual(withIt.filter((_, i) => i !== at), without.filter((_, i) => i !== at));
+  assert.deepEqual(reads, [0]);
+});
+
+test('a review without --instruction-stdin never reads standard input', async () => {
+  const deps = harness();
+  await run([], deps, source, async () => {
+    throw new Error('standard input was read');
+  });
+  assert.equal(deps.calls.create.length, 1);
 });
 
 test('a named path that is missing or is a file is refused naming it, before git, a job or an engine exists', () =>
