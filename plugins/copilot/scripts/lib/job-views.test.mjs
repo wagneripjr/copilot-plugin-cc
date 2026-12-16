@@ -93,18 +93,30 @@ test('result with no id shows the newest job of the workspace, never one of anot
     assert.equal(runResult({ args: [], source, cwd: workspace }), `job: ${newest.id}\nstate: succeeded\nnew`);
   }));
 
-test('a workspace with no job says so, and an unknown id is refused naming it', () =>
+test('result in a workspace with no job says there is no review', () =>
   withStore(({ source, workspace }) => {
     assert.throws(() => runResult({ args: [], source, cwd: workspace }), /no review/);
+  }));
+
+test('status --json in a workspace with no job lists no jobs', () =>
+  withStore(({ source, workspace }) => {
     assert.deepEqual(JSON.parse(runStatus({ args: ['--json'], source, cwd: workspace })), { jobs: [] });
+  }));
+
+test('an unknown id is refused naming it', () =>
+  withStore(({ source, workspace }) => {
     assert.throws(() => runResult({ args: ['abcdef012345'], source, cwd: workspace }), /abcdef012345/);
   }));
 
-test('an id that leaves the store and an unknown option are refused', () =>
-  withStore(({ source, workspace }) => {
-    assert.throws(() => runStatus({ args: ['../../etc'], source, cwd: workspace }), /not a job id/);
-    assert.throws(() => runStatus({ args: ['--bogus'], source, cwd: workspace }), /--bogus/);
-  }));
+for (const [name, args, pattern] of [
+  ['an id that leaves the store is refused as no job id', ['../../etc'], /not a job id/],
+  ['an unknown option is refused naming it', ['--bogus'], /--bogus/],
+]) {
+  test(name, () =>
+    withStore(({ source, workspace }) => {
+      assert.throws(() => runStatus({ args, source, cwd: workspace }), pattern);
+    }));
+}
 
 test('formatJob is the one text a finished foreground review prints too', () => {
   const job = { id: 'j1', state: 'succeeded', findings: 'F', createdAt: 'x' };
@@ -120,13 +132,12 @@ const REPORT = {
   tokens: { input: 9, cacheRead: 10261, cacheWrite: 5791, output: 1160 },
 };
 
+const REPORT_LINES = 'session: sess-1\nrecord: /home/x/session-state/sess-1\nmodel: m-1\ntier: max\ncredits: 0.1407385\ntokens: input=9 cacheRead=10261 cacheWrite=5791 output=1160\n';
+
 test('a finished job prints each reported value on its own line between the state and the findings', () =>
   withStore(({ make, source, workspace }) => {
     const job = make(workspace, { state: 'succeeded', findings: 'F\n', report: REPORT });
-    assert.equal(
-      runResult({ args: [job.id], source, cwd: workspace }),
-      `job: ${job.id}\nstate: succeeded\nsession: sess-1\nrecord: /home/x/session-state/sess-1\nmodel: m-1\ntier: max\ncredits: 0.1407385\ntokens: input=9 cacheRead=10261 cacheWrite=5791 output=1160\nF\n`,
-    );
+    assert.equal(runResult({ args: [job.id], source, cwd: workspace }), `job: ${job.id}\nstate: succeeded\n${REPORT_LINES}F\n`);
   }));
 
 test('a value the engine did not report prints as unreported, whole or per token kind', () =>
@@ -147,12 +158,21 @@ test('--json carries the same values under session, record, model, tier, credits
     assert.deepEqual(JSON.parse(runStatus({ args: ['--json'], source, cwd: workspace })).jobs[0].tokens, REPORT.tokens);
   }));
 
-test('a running or failed job shows no report lines', () =>
+test('a running job shows no report lines', () =>
   withStore(({ make, source, workspace }) => {
     const running = make(workspace, { report: REPORT });
     assert.equal(runResult({ args: [running.id], source, cwd: workspace }), `job: ${running.id}\nstate: running\n`);
+  }));
+
+test('a failed job shows no report lines', () =>
+  withStore(({ make, source, workspace }) => {
     const failed = make(workspace, { state: 'failed', error: 'x', report: REPORT });
     assert.equal(runResult({ args: [failed.id], source, cwd: workspace }), `job: ${failed.id}\nstate: failed\nerror: x\n`);
+  }));
+
+test('a failed job --json carries no report values', () =>
+  withStore(({ make, source, workspace }) => {
+    const failed = make(workspace, { state: 'failed', error: 'x', report: REPORT });
     assert.equal('model' in JSON.parse(runResult({ args: [failed.id, '--json'], source, cwd: workspace })), false);
   }));
 
@@ -167,23 +187,29 @@ test('--json carries a succeeded job warnings as the one warnings array, in resu
     assert.deepEqual(JSON.parse(runStatus({ args: ['--json'], source, cwd: workspace })).jobs[0].warnings, warnings);
   }));
 
-test('a succeeded job with warnings prints a warnings label and each entry on its own line after the report lines and before the findings, in result, status and formatJob alike', () =>
+test('every view of a succeeded job with warnings prints a warnings label and each entry on its own line after the report lines and before the findings', () =>
   withStore(({ make, source, workspace }) => {
     const warnings = ['docs/notes.md was changed', 'HEAD moved', 'branch work changed'];
     const job = make(workspace, { state: 'succeeded', findings: '## Findings\nbody\n', report: REPORT, warnings });
-    const expected = `job: ${job.id}\nstate: succeeded\nsession: sess-1\nrecord: /home/x/session-state/sess-1\nmodel: m-1\ntier: max\ncredits: 0.1407385\ntokens: input=9 cacheRead=10261 cacheWrite=5791 output=1160\nwarnings:\ndocs/notes.md was changed\nHEAD moved\nbranch work changed\n## Findings\nbody\n`;
+    const expected = `job: ${job.id}\nstate: succeeded\n${REPORT_LINES}warnings:\ndocs/notes.md was changed\nHEAD moved\nbranch work changed\n## Findings\nbody\n`;
     assert.equal(runResult({ args: [job.id], source, cwd: workspace }), expected);
     assert.equal(runResult({ args: [], source, cwd: workspace }), expected);
     assert.equal(runStatus({ args: [job.id], source, cwd: workspace }), expected);
     assert.equal(formatJob({ ...job, warnings }), expected);
   }));
 
-test('a warning entry is printed whole and unchanged, a findings text with no final newline still starts on its own line, and no line but the label starts with warning', () =>
+test('warning entries print whole and unchanged on their own lines ahead of a findings text with no final newline', () =>
+  withStore(({ make, source, workspace }) => {
+    const warnings = ['/x/dir: a b.txt was added', 'stash changed'];
+    const job = make(workspace, { state: 'succeeded', findings: 'F', report: REPORT, warnings });
+    assert.ok(runResult({ args: [job.id], source, cwd: workspace }).endsWith('warnings:\n/x/dir: a b.txt was added\nstash changed\nF'));
+  }));
+
+test('no line but the warnings label starts with warning', () =>
   withStore(({ make, source, workspace }) => {
     const warnings = ['/x/dir: a b.txt was added', 'stash changed'];
     const job = make(workspace, { state: 'succeeded', findings: 'F', report: REPORT, warnings });
     const text = runResult({ args: [job.id], source, cwd: workspace });
-    assert.ok(text.endsWith('warnings:\n/x/dir: a b.txt was added\nstash changed\nF'));
     assert.equal(text.split('\n').filter((line) => /^\W*warning/i.test(line)).length, 1);
   }));
 
@@ -193,17 +219,25 @@ test('a succeeded job with no findings string still prints the warnings block be
     assert.equal(runResult({ args: [job.id], source, cwd: workspace }), `job: ${job.id}\nstate: succeeded\nwarnings:\nHEAD moved\nfindings: unreported\n`);
   }));
 
-test('a succeeded job with no warnings, or an empty list, prints exactly what 0.1.0 printed, and a failed or running job prints no warnings block', () =>
+for (const [name, extra] of [
+  ['a succeeded job with no warnings prints exactly what 0.1.0 printed', {}],
+  ['a succeeded job with an empty warnings list prints exactly what 0.1.0 printed', { warnings: [] }],
+]) {
+  test(name, () =>
+    withStore(({ make, source, workspace }) => {
+      const job = make(workspace, { state: 'succeeded', findings: 'F\n', report: REPORT, ...extra });
+      assert.equal(runResult({ args: [job.id], source, cwd: workspace }), `job: ${job.id}\nstate: succeeded\n${REPORT_LINES}F\n`);
+    }));
+}
+
+test('a failed job prints no warnings block', () =>
   withStore(({ make, source, workspace }) => {
-    for (const warnings of [undefined, []]) {
-      const job = make(workspace, { state: 'succeeded', findings: 'F\n', report: REPORT, ...(warnings === undefined ? {} : { warnings }) });
-      assert.equal(
-        runResult({ args: [job.id], source, cwd: workspace }),
-        `job: ${job.id}\nstate: succeeded\nsession: sess-1\nrecord: /home/x/session-state/sess-1\nmodel: m-1\ntier: max\ncredits: 0.1407385\ntokens: input=9 cacheRead=10261 cacheWrite=5791 output=1160\nF\n`,
-      );
-    }
     const failed = make(workspace, { state: 'failed', error: 'x', warnings: ['a was added'] });
     assert.equal(runResult({ args: [failed.id], source, cwd: workspace }), `job: ${failed.id}\nstate: failed\nerror: x\n`);
+  }));
+
+test('a running job prints no warnings block', () =>
+  withStore(({ make, source, workspace }) => {
     const running = make(workspace, { warnings: ['a was added'] });
     assert.equal(runResult({ args: [running.id], source, cwd: workspace }), `job: ${running.id}\nstate: running\n`);
   }));

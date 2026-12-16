@@ -165,16 +165,29 @@ test('a failed run stores no report', () =>
 
 const ANSWERING = 'process.stdout.write(JSON.stringify({ type: "assistant.message", data: { content: "ok", phase: "final_answer" } }) + "\\n");';
 
-test('an engine that exits zero after writing a file in the workspace ends the job succeeded, keeping its findings and report and warning with the fingerprint entries', () =>
-  withJob({ engine: `require("node:fs").writeFileSync("engine-note.txt", "x"); ${ANSWERING}` }, async ({ job, root, source }) => {
+const WRITING_A_NOTE = `require("node:fs").writeFileSync("engine-note.txt", "x"); ${ANSWERING}`;
+
+test('an engine that exits zero after writing a file in the workspace ends the job succeeded, with no error', () =>
+  withJob({ engine: WRITING_A_NOTE }, async ({ job, root, source }) => {
     await runWorker({ jobId: job.id, source });
     const read = readJob({ root, id: job.id });
     assert.equal(read.state, 'succeeded');
     assert.equal(read.exitCode, 0);
+    assert.equal('error' in read, false);
+  }));
+
+test('an engine that exits zero after writing a file in the workspace keeps its findings and report', () =>
+  withJob({ engine: WRITING_A_NOTE }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    const read = readJob({ root, id: job.id });
     assert.equal(read.findings, 'ok');
     assert.equal(typeof read.report, 'object');
-    assert.deepEqual(read.warnings, ['engine-note.txt was added']);
-    assert.equal('error' in read, false);
+  }));
+
+test('an engine that exits zero after writing a file in the workspace warns with the fingerprint entries', () =>
+  withJob({ engine: WRITING_A_NOTE }, async ({ job, root, source }) => {
+    await runWorker({ jobId: job.id, source });
+    assert.deepEqual(readJob({ root, id: job.id }).warnings, ['engine-note.txt was added']);
   }));
 
 const GIT_IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.test', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -258,10 +271,12 @@ test('an engine that changes a file in a directory it was let read ends the job 
     assert.deepEqual(read.warnings, [`${readRequest({ root, id: job.id }).directories[0]}: kept.txt was changed`]);
   }));
 
-test('an engine that leaves every directory it was let read as it found them ends the job succeeded', () =>
+test('an engine that leaves every directory it was let read as it found them ends the job succeeded and stores no warnings key', () =>
   withJob({ engine: 'process.stdout.write("{}\\n");', request: namingDirectory }, async ({ job, root, source }) => {
     await runWorker({ jobId: job.id, source });
-    assert.equal(readJob({ root, id: job.id }).state, 'succeeded');
+    const read = readJob({ root, id: job.id });
+    assert.equal(read.state, 'succeeded');
+    assert.equal('warnings' in read, false);
   }));
 
 test('a directory that cannot be read before the review ends the job failed, naming it, and never starts the engine', () =>
@@ -294,35 +309,33 @@ test('a finished run keeps the session totals the engine reported beside its rep
     assert.deepEqual(readJob({ root, id: job.id }).sessionTotals, { credits: '2.5', tokens: { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 } });
   }));
 
-test('a resumed run reports what the session grew by since the earlier job of that session, and keeps the session totals', () =>
+test('a resumed run reports what the session grew by since the earlier job of that session', () =>
   followUpAfter({ earlier: EARLIER_TOTALS }, ({ read }) => {
     assert.equal(read.state, 'succeeded');
     assert.equal(read.report.credits, '1.5');
     assert.deepEqual(read.report.tokens, { input: 1, cacheRead: 1, cacheWrite: 2, output: 3 });
+  }));
+
+test('a resumed run keeps the session totals the engine reported', () =>
+  followUpAfter({ earlier: EARLIER_TOTALS }, ({ read }) => {
     assert.deepEqual(read.sessionTotals, { credits: '2.5', tokens: { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 } });
   }));
 
-test('a resumed run whose earlier job reported no spend reads credits and tokens unreported', () =>
+test('a resumed run whose earlier job reported no spend still reports the session the engine named', () =>
   followUpAfter({ earlier: UNREPORTED_TOTALS }, ({ read }) => {
-    assert.equal(read.report.credits, 'unreported');
-    assert.equal(read.report.tokens, 'unreported');
     assert.equal(read.report.session, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
   }));
 
-test('a resumed run whose earlier job never finished reads credits and tokens unreported', () =>
-  followUpAfter({}, ({ read }) => {
-    assert.equal(read.report.credits, 'unreported');
-    assert.equal(read.report.tokens, 'unreported');
-  }));
+const RESUMED_WITHOUT_A_SPEND_TO_MEASURE = [
+  ['a resumed run whose earlier job reported no spend reads credits and tokens unreported', { earlier: UNREPORTED_TOTALS }],
+  ['a resumed run whose earlier job never finished reads credits and tokens unreported', {}],
+  ['a resumed run naming no earlier job reads credits and tokens unreported', { earlier: EARLIER_TOTALS, resume: () => ({ previousJobId: null }) }],
+  ['a resumed run whose own usage file is missing reads credits and tokens unreported', { earlier: EARLIER_TOTALS, engine: 'process.stdout.write(JSON.stringify({ type: "result", sessionId: "s", exitCode: 0 }) + "\\n");' }],
+];
 
-test('a resumed run naming no earlier job reads credits and tokens unreported', () =>
-  followUpAfter({ earlier: EARLIER_TOTALS, resume: () => ({ previousJobId: null }) }, ({ read }) => {
-    assert.equal(read.report.credits, 'unreported');
-    assert.equal(read.report.tokens, 'unreported');
-  }));
-
-test('a resumed run whose own usage file is missing reads credits and tokens unreported', () =>
-  followUpAfter({ earlier: EARLIER_TOTALS, engine: 'process.stdout.write(JSON.stringify({ type: "result", sessionId: "s", exitCode: 0 }) + "\\n");' }, ({ read }) => {
-    assert.equal(read.report.credits, 'unreported');
-    assert.equal(read.report.tokens, 'unreported');
-  }));
+for (const [name, options] of RESUMED_WITHOUT_A_SPEND_TO_MEASURE) {
+  test(name, () =>
+    followUpAfter(options, ({ read }) => {
+      assert.deepEqual({ credits: read.report.credits, tokens: read.report.tokens }, UNREPORTED_TOTALS);
+    }));
+}

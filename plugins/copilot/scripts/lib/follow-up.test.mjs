@@ -26,14 +26,22 @@ test('a follow-up takes --instruction-stdin as a flag with no value, in any posi
   assert.equal(parseFollowUpArgs(['--instruction-stdin', '--session', SESSION, '--cap', '9']).instruction, true);
 });
 
-test('a follow-up naming no session, a session that is no id, or an option it does not know is refused in plain words', () => {
-  assert.throws(() => parseFollowUpArgs([]), /--session/);
-  assert.throws(() => parseFollowUpArgs(['--session']), /--session needs a value/);
-  assert.throws(() => parseFollowUpArgs(['--session', '--yolo']), /--session needs a value/);
-  assert.throws(() => parseFollowUpArgs(['--session', '-x']), /not a Copilot session id/);
-  assert.throws(() => parseFollowUpArgs(['--session', 'a b']), /not a Copilot session id/);
-  assert.throws(() => parseFollowUpArgs(['--session', SESSION, '--model', 'm']), /unknown follow-up option/);
-});
+const REFUSED_ARGS = [
+  ['a follow-up naming no session is refused in plain words', [], /--session/],
+  ['a follow-up whose --session ends the arguments is refused as lacking a value', ['--session'], /--session needs a value/],
+  ['a follow-up whose --session is followed by an option is refused as lacking a value', ['--session', '--yolo'], /--session needs a value/],
+  ['a session that starts with a dash is refused as no Copilot session id', ['--session', '-x'], /not a Copilot session id/],
+  ['a session that holds a space is refused as no Copilot session id', ['--session', 'a b'], /not a Copilot session id/],
+  ['an option a follow-up does not know is refused in plain words', ['--session', SESSION, '--model', 'm'], /unknown follow-up option/],
+];
+
+for (const [name, args, pattern] of REFUSED_ARGS) {
+  test(name, () => {
+    assert.throws(() => parseFollowUpArgs(args), pattern);
+  });
+}
+
+const jobIdOf = (handed) => handed.match(/^job: (\S+)$/m)[1];
 
 async function withStore(run, { read = ({ id }) => ({ id, state: 'succeeded', engineStartedAt: 'x' }) } = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'follow-up-')));
@@ -61,17 +69,38 @@ async function withStore(run, { read = ({ id }) => ({ id, state: 'succeeded', en
   }
 }
 
-test('a follow-up makes a job of its own whose engine argv resumes the named session, and starts its worker', () =>
-  withStore(async ({ root, workspace, earlierJob, calls, follow }) => {
+test('a follow-up makes a job of its own, apart from the earlier job', () =>
+  withStore(async ({ earlierJob, follow }) => {
     const earlier = earlierJob();
-    const handed = await follow(['--session', SESSION, '--background']);
-    const id = handed.match(/^job: (\S+)$/m)[1];
+    const id = jobIdOf(await follow(['--session', SESSION, '--background']));
     assert.notEqual(id, earlier.id);
-    const request = readRequest({ root, id });
-    assert.deepEqual(valuesOf(request.argv, '--resume'), [SESSION]);
-    assert.equal(request.argv.filter((token) => token === '--resume').length, 1);
-    assert.equal(request.cwd, workspace);
-    assert.deepEqual(calls.start, [{ jobId: id, source: calls.start[0].source }]);
+  }));
+
+test('a follow-up engine argv resumes the named session exactly once', () =>
+  withStore(async ({ root, earlierJob, follow }) => {
+    earlierJob();
+    const id = jobIdOf(await follow(['--session', SESSION, '--background']));
+    assert.deepEqual(valuesOf(readRequest({ root, id }).argv, '--resume'), [SESSION]);
+  }));
+
+test('a follow-up engine runs in the workspace the follow-up was asked from', () =>
+  withStore(async ({ root, workspace, earlierJob, follow }) => {
+    earlierJob();
+    const id = jobIdOf(await follow(['--session', SESSION, '--background']));
+    assert.equal(readRequest({ root, id }).cwd, workspace);
+  }));
+
+test('a follow-up starts the worker of its own job with the environment it was given', () =>
+  withStore(async ({ source, earlierJob, calls, follow }) => {
+    earlierJob();
+    const id = jobIdOf(await follow(['--session', SESSION, '--background']));
+    assert.deepEqual(calls.start, [{ jobId: id, source }]);
+  }));
+
+test('a follow-up leaves the earlier job as it was', () =>
+  withStore(async ({ root, earlierJob, follow }) => {
+    const earlier = earlierJob();
+    await follow(['--session', SESSION, '--background']);
     assert.equal(readJob({ root, id: earlier.id }).state, 'succeeded');
     assert.deepEqual(readRequest({ root, id: earlier.id }).argv, []);
   }));
@@ -79,7 +108,7 @@ test('a follow-up makes a job of its own whose engine argv resumes the named ses
 test('a follow-up carries the cap its caller states or 300, never the earlier job\'s', () =>
   withStore(async ({ root, earlierJob, follow }) => {
     earlierJob();
-    const capOf = async (args) => valuesOf(readRequest({ root, id: (await follow(args)).match(/^job: (\S+)$/m)[1] }).argv, '--max-ai-credits');
+    const capOf = async (args) => valuesOf(readRequest({ root, id: jobIdOf(await follow(args)) }).argv, '--max-ai-credits');
     assert.deepEqual(await capOf(['--session', SESSION]), ['300']);
     assert.deepEqual(await capOf(['--session', SESSION, '--cap', '120']), ['120']);
   }));
@@ -87,7 +116,7 @@ test('a follow-up carries the cap its caller states or 300, never the earlier jo
 test('a follow-up with --instruction-stdin appends the caller\'s instruction under its own heading after the fixed prompt and changes nothing else', () =>
   withStore(async ({ root, earlierJob, follow }) => {
     earlierJob();
-    const requestOf = async (args, readStdin) => readRequest({ root, id: (await follow(args, undefined, readStdin)).match(/^job: (\S+)$/m)[1] });
+    const requestOf = async (args, readStdin) => readRequest({ root, id: jobIdOf(await follow(args, undefined, readStdin)) });
     const plain = await requestOf(['--session', SESSION]);
     const instructed = await requestOf(['--session', SESSION, '--instruction-stdin'], async () => 'look at the cache  \n\nand the TTL  \n');
     const at = plain.argv.indexOf('-p') + 1;
@@ -131,7 +160,7 @@ test('a follow-up reads its instruction before the directories, the store or a w
 test('a follow-up naming no directory carries none, and one naming a directory carries its real path once', () =>
   withStore(async ({ root, workspace, earlierJob, follow }) => {
     earlierJob();
-    const idOf = async (args) => (await follow(args)).match(/^job: (\S+)$/m)[1];
+    const idOf = async (args) => jobIdOf(await follow(args));
     assert.deepEqual(valuesOf(readRequest({ root, id: await idOf(['--session', SESSION]) }).argv, '--add-dir'), []);
     mkdirSync(join(workspace, '..', 'extra'));
     const named = join(workspace, '..', 'extra');
@@ -154,22 +183,22 @@ test('the request names the newest job of that session in this workspace as the 
     const newest = earlierJob({ totals: { credits: '2', tokens: 'unreported' } });
     earlierJob({ session: OTHER_SESSION });
     earlierJob({ where: realpathSync(join(workspace, '..')) });
-    const id = (await follow(['--session', SESSION])).match(/^job: (\S+)$/m)[1];
+    const id = jobIdOf(await follow(['--session', SESSION]));
     assert.deepEqual(readRequest({ root, id }).resume, { session: SESSION, previousJobId: newest.id });
   }));
 
 test('a failed follow-up of the session counts as the newest job of it, so its lost spend is never counted as the next one\'s', () =>
   withStore(async ({ root, earlierJob, follow }) => {
     earlierJob({ totals: { credits: '1', tokens: 'unreported' } });
-    const failedId = (await follow(['--session', SESSION])).match(/^job: (\S+)$/m)[1];
+    const failedId = jobIdOf(await follow(['--session', SESSION]));
     updateJob({ root, id: failedId, patch: { state: 'failed', error: 'boom', createdAt: '2002-01-01T00:00:00.000Z' } });
-    const id = (await follow(['--session', SESSION])).match(/^job: (\S+)$/m)[1];
+    const id = jobIdOf(await follow(['--session', SESSION]));
     assert.equal(readRequest({ root, id }).resume.previousJobId, failedId);
   }));
 
 test('a session no job of this workspace holds is still followed up, with no earlier job to measure from', () =>
   withStore(async ({ root, follow }) => {
-    const id = (await follow(['--session', SESSION])).match(/^job: (\S+)$/m)[1];
+    const id = jobIdOf(await follow(['--session', SESSION]));
     assert.deepEqual(readRequest({ root, id }).resume, { session: SESSION, previousJobId: null });
   }));
 
